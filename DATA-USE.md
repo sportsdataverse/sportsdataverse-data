@@ -14,7 +14,8 @@ Archived repositories keep the license files they had when they were archived.
    odds that appear in the data, aren't covered by it.
 3. **Private research is free.** Downloading, storing, analyzing and modeling the data for private,
    personal or academic research needs no fee and no permission from SportsDataverse. You don't need to
-   ask first.
+   ask first. Publishing noncommercial work built on it (papers, teaching material, free sites) is fine on
+   our side with the credit line above; the providers' terms still apply to the underlying data.
 4. **Commercial use is your call.** SportsDataverse can't clear commercial use of upstream data for you.
    If you plan a paid product, public display or trading, read the relevant providers' terms and decide
    for yourself, with your own legal advice if it matters.
