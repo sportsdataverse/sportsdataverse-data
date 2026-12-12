@@ -264,7 +264,7 @@ FAMILIES: list[tuple[str, dict]] = _GROUPS + _PARKS + _SNAPSHOTS + _CFB_LEGACY_B
                 "`python/cfb_model_build/` (ratings, FPI, recruiting, model artifacts)",
             ),
             "publish": "`python/cfb_model_build/cfb_model_publish/cli.py --tag <this tag>`",
-            "orch": "cfb_models",
+            "orch": None,
             "r_pkg": "cfbfastR",
             "py_mod": "sportsdataverse.cfb",
         },

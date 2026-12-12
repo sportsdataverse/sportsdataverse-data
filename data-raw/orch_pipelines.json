@@ -84,8 +84,7 @@
   ],
   "schedule_active": false,
   "packages": [
-   "hoopR",
-   "sdv-py"
+   "hoopR"
   ],
   "warehouse_sport": "mbb",
   "stages": {
@@ -137,8 +136,7 @@
   "crons": [],
   "schedule_active": false,
   "packages": [
-   "hoopR",
-   "sdv-py"
+   "hoopR"
   ],
   "warehouse_sport": null,
   "stages": {
@@ -189,9 +187,7 @@
   ],
   "crons": [],
   "schedule_active": false,
-  "packages": [
-   "sdv-py"
-  ],
+  "packages": [],
   "warehouse_sport": null,
   "stages": {
    "raw.discover": {
@@ -270,9 +266,7 @@
    "0 10 1-20 1 *"
   ],
   "schedule_active": false,
-  "packages": [
-   "sdv-py"
-  ],
+  "packages": [],
   "warehouse_sport": "ncaa_mfb",
   "stages": {
    "raw.capture_fbs": {
@@ -352,8 +346,7 @@
   ],
   "schedule_active": false,
   "packages": [
-   "wehoop",
-   "sdv-py"
+   "wehoop"
   ],
   "warehouse_sport": null,
   "stages": {
@@ -422,8 +415,7 @@
   ],
   "schedule_active": false,
   "packages": [
-   "wehoop",
-   "sdv-py"
+   "wehoop"
   ],
   "warehouse_sport": "wbb",
   "stages": {
@@ -481,8 +473,7 @@
   ],
   "schedule_active": false,
   "packages": [
-   "hoopR",
-   "sdv-py"
+   "hoopR"
   ],
   "warehouse_sport": null,
   "stages": {
@@ -568,14 +559,48 @@
    }
   }
  },
+ "nhl_pregame": {
+  "sport": "nhl_pregame",
+  "label": "NHL pregame snapshot \u00b7 fastRhockey",
+  "season_min": 2027,
+  "season_max": 2027,
+  "default_stages": [
+   "pregame.probe"
+  ],
+  "crons": [],
+  "schedule_active": false,
+  "packages": [],
+  "warehouse_sport": null,
+  "stages": {
+   "pregame.probe": {
+    "label": "Probe NHL probables + injuries",
+    "repo": "fastRhockey-nhl-raw",
+    "script": "scripts/nhl_pregame_snapshot.sh",
+    "deps": [],
+    "rate_classes": [
+     "repo_writer:fastRhockey-nhl-raw"
+    ],
+    "note": "one probe of today's ET game date (two ESPN requests); writes nhl/pregame/{year}/{date}.json, commits nothing"
+   },
+   "pregame.commit": {
+    "label": "Probe + commit nhl/pregame",
+    "repo": "fastRhockey-nhl-raw",
+    "script": "scripts/nhl_pregame_snapshot.sh",
+    "deps": [],
+    "rate_classes": [
+     "repo_writer:fastRhockey-nhl-raw"
+    ],
+    "note": "probe, then commit + push nhl/pregame only (pathspec-limited); COMMIT=1 so a run delayed past 03:59 UTC still commits"
+   }
+  }
+ },
  "pwhl": {
   "sport": "pwhl",
   "label": "PWHL \u00b7 fastRhockey",
   "season_min": 2024,
   "season_max": 2026,
   "default_stages": [
-   "raw.scrape",
-   "data.build"
+   "raw.scrape"
   ],
   "crons": [
    "0 8 * 11-12 *",
@@ -598,18 +623,6 @@
      "repo_writer:fastRhockey-pwhl-raw"
     ],
     "note": "league founded 2024; light slate, quick runs"
-   },
-   "data.build": {
-    "label": "Build PWHL datasets (Python)",
-    "repo": "fastRhockey-pwhl-data",
-    "script": "scripts/daily_pwhl_python_processor.sh",
-    "deps": [
-     "raw.scrape"
-    ],
-    "rate_classes": [
-     "repo_writer:fastRhockey-pwhl-data"
-    ],
-    "note": "python/pwhl_data_build; same -s/-e contract and commit subjects as the R processor. Publishes parquet+rds+csv; rds/csv are release-only. Roll back by pointing at scripts/daily_pwhl_R_processor.sh."
    }
   }
  },
@@ -626,9 +639,7 @@
   ],
   "crons": [],
   "schedule_active": false,
-  "packages": [
-   "sdv-py"
-  ],
+  "packages": [],
   "warehouse_sport": null,
   "stages": {
    "raw.discover": {
@@ -737,8 +748,7 @@
   "crons": [],
   "schedule_active": false,
   "packages": [
-   "wehoop",
-   "sdv-py"
+   "wehoop"
   ],
   "warehouse_sport": null,
   "stages": {
@@ -909,32 +919,6 @@
      "repo_writer:baseballr-data"
     ],
     "note": "parquet+csv.gz+rds to the ncaa_baseball_* releases"
-   }
-  }
- },
- "cfb_models": {
-  "sport": "cfb_models",
-  "label": "CFB Models \u00b7 cfbfastR-models",
-  "season_min": 2014,
-  "season_max": 2026,
-  "default_stages": [
-   "raw.scrape"
-  ],
-  "crons": [],
-  "schedule_active": false,
-  "packages": [],
-  "warehouse_sport": null,
-  "stages": {
-   "raw.scrape": {
-    "label": "Scrape CFB model inputs",
-    "repo": "cfbfastR-models",
-    "script": "scripts/daily_cfb_scraper.sh",
-    "deps": [],
-    "rate_classes": [
-     "proxybonanza",
-     "repo_writer:cfbfastR-models"
-    ],
-    "note": "schedules + json into the models repo; self-commits per season"
    }
   }
  }
