@@ -119,9 +119,13 @@ _SNAPSHOTS: list[tuple[str, dict]] = [
             "note": "ESPN reports **current state only**, so history exists only as these daily snapshots; each row carries the `as_of_date` it was captured.",
         },
     )
+    # nhl depth charts: wired in cfbfastR-cfb-data behind its SDV_DEPTHCHARTS_NHL
+    # repository variable (off by default). Notes render only for live tags, so this
+    # entry is inert until the first publish creates `espn_nhl_depthcharts`; that tag
+    # also needs its `status/producers.json` rule in sportsdataverse/.github.
     for kind, what, leagues in (
         ("injuries", "injury report", tuple(_SNAPSHOT_LEAGUES)),
-        ("depthcharts", "depth charts", ("nfl", "nba", "mlb")),
+        ("depthcharts", "depth charts", ("nfl", "nba", "mlb", "nhl")),
     )
     for lg in leagues
 ]
