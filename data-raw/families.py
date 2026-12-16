@@ -102,15 +102,19 @@ _SNAPSHOT_LEAGUES = {
     "nhl": "NHL",
     "mlb": "MLB",
 }
+# Snapshot tags whose producer runs only behind a switch: appended to the build note.
+_SNAPSHOT_GATES = {
+    ("depthcharts", "nhl"): " once the `SDV_DEPTHCHARTS_NHL` repository variable is set to 1 (off by default)",
+}
 _SNAPSHOTS: list[tuple[str, dict]] = [
     (
         f"espn_{lg}_{kind}",
         {
             "title": f"ESPN {_SNAPSHOT_LEAGUES[lg]} {what} (daily snapshot)",
-            "provider": "ESPN's league-wide endpoint, one request per league",
+            "provider": provider,
             "build": (
                 "cfbfastR-cfb-data",
-                f"`python/espn_{kind}_daily_snapshot.py`, run daily for every league by `espn_daily_snapshots.yml`",
+                f"`python/espn_{kind}_daily_snapshot.py`, run daily by `espn_daily_snapshots.yml`{_SNAPSHOT_GATES.get((kind, lg), '')}",
             ),
             "publish": "the same snapshot script with `--publish`",
             "orch": None,
@@ -119,9 +123,13 @@ _SNAPSHOTS: list[tuple[str, dict]] = [
             "note": "ESPN reports **current state only**, so history exists only as these daily snapshots; each row carries the `as_of_date` it was captured.",
         },
     )
-    for kind, what, leagues in (
-        ("injuries", "injury report", tuple(_SNAPSHOT_LEAGUES)),
-        ("depthcharts", "depth charts", ("nfl", "nba", "mlb")),
+    # nhl depth charts: wired in cfbfastR-cfb-data behind its SDV_DEPTHCHARTS_NHL
+    # repository variable (off by default). Notes render only for live tags, so this
+    # entry is inert until the first publish creates `espn_nhl_depthcharts`; that tag
+    # also needs its `status/producers.json` rule in sportsdataverse/.github.
+    for kind, what, provider, leagues in (
+        ("injuries", "injury report", "ESPN's league-wide injuries endpoint, one request per league", tuple(_SNAPSHOT_LEAGUES)),
+        ("depthcharts", "depth charts", "ESPN's per-team depth-chart endpoint, one request per team", ("nfl", "nba", "mlb", "nhl")),
     )
     for lg in leagues
 ]
