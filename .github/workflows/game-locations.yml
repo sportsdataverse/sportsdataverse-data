@@ -1,0 +1,49 @@
+# Publishes the `game_locations` release: where each team played each game, one parquet per league and season.
+# sportsdataverse-py builds the files (tools/build_game_locations.py) from the schedule releases, the `venues`
+# release and ESPN's scoreboard. Only files whose bytes changed are uploaded.
+name: Game locations
+
+on:
+  schedule:
+    # after the leagues' overnight schedule updates
+    - cron: '30 12 * * *'
+  workflow_dispatch:
+    inputs:
+      seasons:
+        description: "Seasons, space separated, or `all` (every season); empty for the current one"
+        default: ""
+      leagues:
+        description: "Leagues, space separated (nba wnba mbb wbb cfb nfl nhl mlb); empty for all"
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: game-locations
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: sportsdataverse/sportsdataverse-py
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - run: uv sync --frozen --no-dev --python 3.13
+      - name: Build and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SEASONS: ${{ inputs.seasons }}
+          LEAGUES: ${{ inputs.leagues }}
+        run: |
+          case "$SEASONS" in
+            "") when=(--current) ;;
+            all) when=(--all) ;;
+            *) read -ra seasons <<< "$SEASONS"; when=(--season "${seasons[@]}") ;;
+          esac
+          read -ra leagues <<< "$LEAGUES"
+          uv run --frozen --no-dev python tools/build_game_locations.py --out build/game_locations --upload \
+            "${when[@]}" ${leagues[0]:+--league "${leagues[@]}"}
