@@ -22,8 +22,10 @@ the live release list as authoritative.
 - `DESCRIPTION` / `NAMESPACE` / `man/` — roxygen-generated package scaffolds.
 - `README.Rmd` → `README.md` — **generated**; the "Data releases" section enumerates
   releases live via the GitHub API (re-render needs network). Don't hand-edit `README.md`.
-- `.github/workflows/cran-checks.yaml` — the only workflow here; polls CRAN status of the
+- `.github/workflows/cran-checks.yaml` polls CRAN status of the
   consumer packages (hoopR, wehoop, fastRhockey, baseballr, worldfootballR, sportyR, oddsapiR).
+- `.github/workflows/game-locations.yml` builds the `game_locations` release daily with sportsdataverse-py's
+  `tools/build_game_locations.py`; dispatch it with `seasons: all` for a full rebuild.
 
 **Releases hold the data.** Every processed dataset is a GitHub release tagged by dataset
 name; the CSV/RDS/Parquet/qs assets live there, not in the tree.

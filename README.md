@@ -798,12 +798,12 @@ instead.
 ### On-demand and annual workflows
 
 Draft, model and roster jobs that belong to a producer appear in its row
-above. One more workflow feeds this repository only when dispatched by
-hand:
+above. These workflows also feed this repository:
 
-| Pipeline                     | Repo / workflow                                                                                                                 | Cadence                      |
-| :--------------------------- | :------------------------------------------------------------------------------------------------------------------------------ | :--------------------------- |
-| **College football rosters** | [`cfbfastR-data` » `update_rosters.yml`](https://github.com/sportsdataverse/cfbfastR-data/actions/workflows/update_rosters.yml) | Manual dispatch, once a year |
+| Pipeline                              | Repo / workflow                                                                                                                                                              | Cadence                      |
+| :------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------- |
+| **College football rosters**          | [`cfbfastR-data` » `update_rosters.yml`](https://github.com/sportsdataverse/cfbfastR-data/actions/workflows/update_rosters.yml)                                              | Manual dispatch, once a year |
+| **Game locations** (`game_locations`) | [`sportsdataverse-data` » `game-locations.yml`](https://github.com/sportsdataverse/sportsdataverse-data/actions/workflows/game-locations.yml), built by `sportsdataverse-py` | Daily                        |
 
 ### Package CI
 
