@@ -149,6 +149,12 @@ class SourcePbp(unittest.TestCase):
         self.assertEqual(len(refresh.lost_plays(old, old | {second: old[second] // 2})), 1)
         self.assertEqual(refresh.lost_plays(old, old | {second: old[second] - 2}), [])
 
+    def test_never_falls_back_to_an_older_season(self):
+        older = {f: b for f, b in self.tree.items() if f not in self.files}
+        with mock.patch.object(refresh, "list_raw", return_value=(COMMIT, older)), tempfile.TemporaryDirectory() as work:
+            with self.assertRaisesRegex(refresh.Refused, "no game files for 2027"):
+                refresh.refresh(SOURCE, work, work)
+
     def test_fingerprint_follows_the_raw_files(self):
         first = refresh.fingerprint(self.files, self.tree)
         self.assertEqual(first, refresh.fingerprint(self.files[::-1], self.tree))

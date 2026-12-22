@@ -342,6 +342,8 @@ def refresh(source, work, out, season=None, publish=False, force=False, allow_dr
             seasons.setdefault(int(year), []).append(f)
     if unknown:
         note("warning", f"{source}: {len(unknown)} games have no season and are left out, e.g. {unknown[:5]}")
+    if not season and max(seasons) < max(published):
+        raise Refused(f"{source}: {repo} has no game files for {max(published)}, the newest published season")
     season = season or max(seasons)
     if season not in seasons:
         raise RuntimeError(f"no {season} game files in {repo}")
