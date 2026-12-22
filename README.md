@@ -804,6 +804,7 @@ above. These workflows also feed this repository:
 | :------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------- |
 | **College football rosters**          | [`cfbfastR-data` » `update_rosters.yml`](https://github.com/sportsdataverse/cfbfastR-data/actions/workflows/update_rosters.yml)                                              | Manual dispatch, once a year |
 | **Game locations** (`game_locations`) | [`sportsdataverse-data` » `game-locations.yml`](https://github.com/sportsdataverse/sportsdataverse-data/actions/workflows/game-locations.yml), built by `sportsdataverse-py` | Daily                        |
+| **Source play-by-play** (`source_*`)  | [`sportsdataverse-data` » `source-pbp.yml`](https://github.com/sportsdataverse/sportsdataverse-data/actions/workflows/source-pbp.yml)                                        | Daily                        |
 
 ### Package CI
 

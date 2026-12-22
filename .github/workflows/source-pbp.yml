@@ -1,0 +1,84 @@
+# Refreshes the current season's file on the 12 `source_*_pbp` releases: play-by-play exactly as each source
+# supplies it. Code and rules: data-raw/source_pbp/. A source whose raw files did not change is left alone.
+name: Source play-by-play
+
+on:
+  schedule:
+    # after the raw repos' morning updates
+    - cron: '40 14 * * *'
+    # picks up the NFL, whose raw repo updates in the afternoon, and anything the morning run missed
+    - cron: '10 22 * * *'
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Source to refresh"
+        type: choice
+        default: all
+        options: [all, espn_cfb, espn_nfl, nflcom_nfl, espn_nba, nbastats_nba, espn_wnba, wnbastats_wnba, espn_mbb, espn_wbb, nhl_nhl, hockeytech_pwhl, mlbstatsapi_mlb]
+      season:
+        description: "Season to rebuild (empty: the current one)"
+        default: ""
+      dry_run:
+        description: "Build and check only, upload nothing"
+        type: boolean
+        default: false
+      force:
+        description: "Rebuild although the raw files did not change"
+        type: boolean
+        default: false
+      allow_drops:
+        description: "Publish although published games are gone or lost plays"
+        type: boolean
+        default: false
+  pull_request:
+    paths: ['data-raw/source_pbp/**', '.github/workflows/source-pbp.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - run: uv run --no-project --python 3.13 --with-requirements data-raw/source_pbp/requirements.txt python -m unittest discover -v -s data-raw/source_pbp
+
+  refresh:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    concurrency:
+      group: source-pbp-${{ matrix.source }}
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        source: ${{ fromJSON(inputs.source && inputs.source != 'all' && format('["{0}"]', inputs.source) || '["espn_cfb","espn_nfl","nflcom_nfl","espn_nba","nbastats_nba","espn_wnba","wnbastats_wnba","espn_mbb","espn_wbb","nhl_nhl","hockeytech_pwhl","mlbstatsapi_mlb"]') }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Build, check and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ matrix.source }}
+          SEASON: ${{ inputs.season }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          FORCE: ${{ inputs.force }}
+          ALLOW_DROPS: ${{ inputs.allow_drops }}
+        run: |
+          args=("$SOURCE")
+          if [ -n "$SEASON" ]; then args+=(--season "$SEASON"); fi
+          if [ "$DRY_RUN" != true ]; then args+=(--publish); fi
+          if [ "$FORCE" = true ]; then args+=(--force); fi
+          if [ "$ALLOW_DROPS" = true ]; then args+=(--allow-drops); fi
+          uv run --no-project --python 3.13 --with-requirements data-raw/source_pbp/requirements.txt \
+            python data-raw/source_pbp/refresh.py "${args[@]}"
