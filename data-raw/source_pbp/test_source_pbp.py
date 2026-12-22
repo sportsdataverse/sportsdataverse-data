@@ -5,6 +5,7 @@ python -m unittest discover -s data-raw/source_pbp
 
 import json
 import pathlib
+import shutil
 import tempfile
 import unittest
 from unittest import mock
@@ -19,6 +20,8 @@ from build import build_season, compare
 REPO, COMMIT = "fastRhockey-pwhl-raw", "c42213723618109fca6d5378f82d6b1f297071cf"
 FIRST_PUBLISHED = "4ead0d0e349d80cf4ed6af23c3f8cacde828fe1b22a2991e252b28ead7f76cb3"
 SOURCE, SEASON = "hockeytech_pwhl", 2027
+# the manifest as first published: the live one changes with every refresh
+MANIFEST = pathlib.Path(__file__).with_name("test_manifest_pwhl.json")
 
 
 class Stopped(Exception):
@@ -88,7 +91,7 @@ class SourcePbp(unittest.TestCase):
         cls.files = cls.seasons[SEASON]
         refresh.download(REPO, COMMIT, cls.files, cls.tree, cls.raw)
         cls.path = f"{cls.dir}/season.parquet"
-        cls.manifest = json.loads(refresh.run("curl", "-sSfL", f"https://github.com/{refresh.REPO}/releases/download/source_pwhl_pbp/manifest.json"))
+        cls.manifest = json.loads(MANIFEST.read_text())
         cls.report = build_season(SOURCE, SEASON, cls.files, cls.raw, cls.path, cls.manifest["column_types"])
         cls.table = pq.read_table(cls.path)
 
@@ -151,7 +154,13 @@ class SourcePbp(unittest.TestCase):
 
     def test_never_falls_back_to_an_older_season(self):
         older = {f: b for f, b in self.tree.items() if f not in self.files}
-        with mock.patch.object(refresh, "list_raw", return_value=(COMMIT, older)), tempfile.TemporaryDirectory() as work:
+        release = mock.patch.multiple(
+            refresh,
+            list_raw=lambda repo, work: (COMMIT, older),
+            live_release=lambda tag: ({}, {"manifest.json": {}}),
+            fetch_asset=lambda asset, path: shutil.copyfile(MANIFEST, path),
+        )
+        with release, tempfile.TemporaryDirectory() as work:
             with self.assertRaisesRegex(refresh.Refused, "no game files for 2027"):
                 refresh.refresh(SOURCE, work, work)
 
