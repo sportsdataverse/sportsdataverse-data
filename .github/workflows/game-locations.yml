@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       seasons:
-        description: "Seasons, space separated, or `all` (every season, ~20 minutes); empty for the current one"
+        description: "Seasons, space separated, or `all` (every season); empty for the current one"
         default: ""
       leagues:
         description: "Leagues, space separated (nba wnba mbb wbb cfb nfl nhl mlb); empty for all"
