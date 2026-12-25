@@ -1003,6 +1003,7 @@ above. These workflows also feed this repository:
 |:--------------------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|:-----------------------------|
 | **College football rosters**          | [`cfbfastR-data` » `update_rosters.yml`](https://github.com/sportsdataverse/cfbfastR-data/actions/workflows/update_rosters.yml)                                              | Manual dispatch, once a year |
 | **Game locations** (`game_locations`) | [`sportsdataverse-data` » `game-locations.yml`](https://github.com/sportsdataverse/sportsdataverse-data/actions/workflows/game-locations.yml), built by `sportsdataverse-py` | Daily                        |
+| **Derived basketball tables** (officials by season, game splits, shot lineups) | [`sportsdataverse-data` » `basketball-derived.yml`](https://github.com/sportsdataverse/sportsdataverse-data/actions/workflows/basketball-derived.yml), built by `sportsdataverse-py` | Daily                        |
 | **Source play-by-play** (`source_*`)  | [`sportsdataverse-data` » `source-pbp.yml`](https://github.com/sportsdataverse/sportsdataverse-data/actions/workflows/source-pbp.yml)                                        | Daily                        |
 
 ### **Package CI**
@@ -1131,10 +1132,11 @@ historical snapshots.
 ## **Stage inventory**
 
 Most releases are built in the producer repositories listed under
-[Automation status](#automation-status). Three jobs run here:
+[Automation status](#automation-status). Four jobs run here:
 
 | Workflow             | What it does                                                                                                      |
 |:---------------------|:------------------------------------------------------------------------------------------------------------------|
+| `basketball-derived.yml` | Refreshes the current season of the officials, game split and shot lineup releases ([how they are built](data-raw/basketball_derived/README.md)) |
 | `game-locations.yml` | Builds the `game_locations` release with sportsdataverse-py                                                       |
 | `source-pbp.yml`     | Refreshes the current season of the `source_*_pbp` releases ([how they are built](data-raw/source_pbp/README.md)) |
 | `cran-checks.yaml`   | Reads the CRAN status of the R packages                                                                           |
@@ -1144,6 +1146,7 @@ Most releases are built in the producer repositories listed under
 | workflow                                                                                                                                                                                                                      | schedule                         | last run   |
 |-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------|------------|
 | [![game-locations.yml](https://github.com/sportsdataverse/sportsdataverse-data/actions/workflows/game-locations.yml/badge.svg)](https://github.com/sportsdataverse/sportsdataverse-data/actions/workflows/game-locations.yml) | daily 12:30 UTC                  | 2026-12-24 |
+| [![basketball-derived.yml](https://github.com/sportsdataverse/sportsdataverse-data/actions/workflows/basketball-derived.yml/badge.svg)](https://github.com/sportsdataverse/sportsdataverse-data/actions/workflows/basketball-derived.yml) | daily 16:40 UTC                  | —          |
 | [![source-pbp.yml](https://github.com/sportsdataverse/sportsdataverse-data/actions/workflows/source-pbp.yml/badge.svg)](https://github.com/sportsdataverse/sportsdataverse-data/actions/workflows/source-pbp.yml)             | daily 14:40 UTC; daily 22:10 UTC | 2026-12-25 |
 | [![cran-checks.yaml](https://github.com/sportsdataverse/sportsdataverse-data/actions/workflows/cran-checks.yaml/badge.svg)](https://github.com/sportsdataverse/sportsdataverse-data/actions/workflows/cran-checks.yaml)       | daily 16:00 UTC                  | 2026-12-24 |
 
@@ -1173,6 +1176,7 @@ are written.
     │   ├── upload.R
     │   └── zzz.R
     ├── data-raw/
+    │   ├── basketball_derived/
     │   └── source_pbp/
     └── man/   # generated R documentation
         └── figures/
