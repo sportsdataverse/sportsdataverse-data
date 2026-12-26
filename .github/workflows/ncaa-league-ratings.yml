@@ -4,9 +4,11 @@
 #
 # Two runs, so that what was looked at is what goes out:
 #   1. leave `publish_run` empty: every season is built, gated and kept with the run for 30 days. Nothing is uploaded.
-#   2. compare those files with the released ones, then run again with that run's id as `publish_run` to upload them.
+#   2. compare those files with the released ones, then run again with that run's id as `publish_run`, and the same league
+#      and commit, to upload them. A run's files can't be replaced: a second try needs a new build run.
 # Publish one league at a time, an hour apart: a league takes about 600 of the job token's 1,000 API requests an hour.
 name: NCAA league ratings
+run-name: ${{ inputs.publish_run && 'publish' || 'build' }} ${{ inputs.league }} at ${{ inputs.ref }}
 
 on:
   workflow_dispatch:
@@ -20,8 +22,8 @@ on:
         description: "Seasons to build, space separated, or `all` (2011 to 2027)"
         default: all
       ref:
-        description: "Commit of the producer repository to build with"
-        default: main
+        description: "Full commit id of the producer repository"
+        required: true
       publish_run:
         description: "Id of the build run whose files to publish (empty: build only)"
         default: ''
@@ -42,6 +44,10 @@ jobs:
     outputs:
       seasons: ${{ steps.plan.outputs.seasons }}
     steps:
+      - if: github.event_name == 'workflow_dispatch'
+        env:
+          REF: ${{ inputs.ref }}
+        run: '[[ "$REF" =~ ^[0-9a-f]{40}$ ]]'
       - id: plan
         env:
           # a pull request builds one season
@@ -91,7 +97,6 @@ jobs:
           path: ratings
           if-no-files-found: error
           retention-days: 30
-          overwrite: true
 
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.publish_run
@@ -103,10 +108,21 @@ jobs:
     concurrency:
       group: ncaa-league-ratings-publish-${{ inputs.league }}
     steps:
+      - name: Check that the run built this league at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.publish_run }}
+          WANT: "workflow_dispatch success build ${{ inputs.league }} at ${{ inputs.ref }}"
+          REF: ${{ inputs.ref }}
+        run: |
+          [[ "$REF" =~ ^[0-9a-f]{40}$ && "$RUN" =~ ^[0-9]+$ ]]
+          got=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '"\(.event) \(.conclusion) \(.display_title)"')
+          echo "$got"
+          [ "$got" = "$WANT" ]
       - uses: actions/checkout@v5
         with:
           repository: sportsdataverse/ncaa-${{ env.LEAGUE }}-hoops-data
-          ref: ${{ inputs.ref || 'main' }}
+          ref: ${{ inputs.ref }}
           persist-credentials: false
           sparse-checkout: |
             ops
