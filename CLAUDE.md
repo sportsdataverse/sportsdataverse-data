@@ -26,6 +26,8 @@ the live release list as authoritative.
   consumer packages (hoopR, wehoop, fastRhockey, baseballr, worldfootballR, sportyR, oddsapiR).
 - `.github/workflows/game-locations.yml` builds the `game_locations` release daily with sportsdataverse-py's
   `tools/build_game_locations.py`; dispatch it with `seasons: all` for a full rebuild.
+- `.github/workflows/blended-rating.yml` rebuilds the `ncaa_mbb_blended_rating` and `ncaa_wbb_blended_rating` releases,
+  checks every season, then uploads (`data-raw/blended_rating/`). By hand only; a pull request that touches it builds without publishing.
 - `.github/workflows/basketball-derived.yml` refreshes the current season of the officials, game split and shot lineup
   releases with `data-raw/basketball_derived/`; first publishes and past seasons are dispatched by hand (dry run by default).
 - `.github/workflows/source-pbp.yml` refreshes the current season on the 12 `source_*_pbp` releases (play-by-play
