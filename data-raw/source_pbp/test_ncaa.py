@@ -1,0 +1,292 @@
+"""Tests on real saved pages of stats.ncaa.org, read from the raw repositories at fixed commits.
+
+python -m unittest discover -s data-raw/source_pbp
+"""
+
+import json
+import pathlib
+import shutil
+import tempfile
+import unittest
+from unittest import mock
+
+import polars as pl
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+import ncaa
+import refresh
+from ncaa_check import differences
+from ncaa_pages import BASEBALL, BASKETBALL, COLUMNS, FOOTBALL, Layout, is_play, rows
+
+COMMITS = {
+    "ncaa_mbb": "51d9d3911779ac121f1ec602127fd84f240699cb",
+    "ncaa_wbb": "bf35728157970480aa71949844829e39705ac0ba",
+    "ncaa_baseball": "881cb494974d3bc507f9fb458ea3fa9050cbd01c",
+    "ncaa_mfb": "2b6a5d41f280698aaa19047c6bf1ce04092ccaba",
+}
+# source: {saved game: (git hash, rows, plays)}, counted on December 26, 2026. Two of them are pages without plays.
+GAMES = {
+    "ncaa_mbb": {
+        "mbb/raw/2010/1108380.json.gz": ("2bed7d8ccad491ec8a671c0e7bce5e519a286493", 470, 468),
+        "mbb/raw/2013/742504.json.gz": ("40c779fd0cb45bd4c3ace0471711e1eeb225d95c", 368, 366),
+        "mbb/raw/2027/6659130.json.gz": ("1a0131d17e6e3d773553feccfe56008435a3b133", 554, 554),
+    },
+    "ncaa_wbb": {
+        "wbb/raw/2019/1633626.json.gz": ("6b959b418ac14b35d8e8651c88cbe9498cafd62a", 517, 513),
+        "wbb/raw/2027/6660199.json.gz": ("02dce7cfa44b10803c6cca720f592773cf2b1237", 552, 552),
+    },
+    "ncaa_baseball": {
+        "ncaa/raw/2012/758301.json.gz": ("33e93c61548e0302dfc5507e61537e8615817479", 105, 96),
+        "ncaa/raw/2013/680278.json.gz": ("5809ecf407feddfee3dda058f8763e82c8d7d219", 9, 0),
+        "ncaa/raw/2026/6438072.json.gz": ("55d84e4912cd36bece1279f66201385ded0ea919", 0, 0),
+        "ncaa/raw/2026/6538508.json.gz": ("844e556a3ae05ddf477957f81cad7aefeeb67793", 107, 98),
+    },
+    "ncaa_mfb": {
+        "mfb/raw/2014/688921.json.gz": ("8c90ed4113e86dac76a65b4750a7be78431dc43d", 190, 190),
+        "mfb/raw/2022/2082019.json.gz": ("777f834b1ab23545adc58967120db947d83ba3cf", 226, 226),
+        "mfb/raw/2022/2083015.json.gz": ("7381e9b91fe0443f4780f8a53223b44966fc6f28", 0, 0),
+        "mfb/raw/2027/6620120.json.gz": ("36078bbf8d91097c7436ff066bd6de55236a0d5b", 224, 224),
+    },
+}
+SCHEDULES = {
+    "ncaa/schedule_master/parquet/2013.parquet": "34931c03cf04b735e0543f3eaeaf35444e7e57f7",
+    "ncaa/schedule_master/parquet/2026.parquet": "5661d030de03ec042a4f353cc10b180ec1fef3f7",
+}
+OTHER_DIVISION = "ncaa/raw/2026/6438072.json.gz"
+
+
+def tree(source):
+    return {path: blob for path, (blob, *_) in GAMES[source].items()} | (SCHEDULES if source == "ncaa_baseball" else {})
+
+
+class Pages(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.dir = folder.name
+        for source in GAMES:
+            refresh.download(ncaa.SOURCES[source][1], COMMITS[source], list(tree(source)), tree(source), cls.dir)
+
+    def page(self, path):
+        return ncaa.read_page(f"{self.dir}/{path}")
+
+    def build(self, source, season, out):
+        """Build a season from the few games above instead of the whole repository."""
+        with (
+            mock.patch.object(ncaa, "list_commit", lambda repo, commit, work: tree(source)),
+            tempfile.TemporaryDirectory() as work,
+        ):
+            return ncaa.build(source, season, COMMITS[source], work, str(out), 2)
+
+    def test_both_readers_agree_on_every_page(self):
+        for source, games in GAMES.items():
+            sport = ncaa.SOURCES[source][2]
+            for path, (_, count, plays) in games.items():
+                if path == OTHER_DIVISION:
+                    continue
+                with self.subTest(path):
+                    found = list(rows(sport, self.page(path)))
+                    self.assertEqual((len(found), sum(map(is_play, found))), (count, plays))
+                    self.assertLessEqual({k for r in found for k in r}, set(COLUMNS[sport]))
+                    stored = [{c: r.get(c) for c in COLUMNS[sport]} for r in found]
+                    self.assertEqual(differences(sport == FOOTBALL, stored, self.page(path)), [])
+
+    def test_cells_are_what_the_page_shows(self):
+        basketball = list(rows(BASKETBALL, self.page("mbb/raw/2027/6659130.json.gz")))
+        self.assertEqual((basketball[2]["Time"], basketball[2]["both_text"], basketball[2]["period"]), ("20:00:00", "game start", "1st Half"))
+        first = {"team_1": "Le Moyne", "team_2": "Niagara", "Time": "19:32:00", "Score": "0-0", "team_2_text": None}
+        first |= {"team_1_text": "Khalil Williams, 2pt jumpshot   missed", "team_1_bold": "Khalil Williams,"}
+        self.assertLessEqual(first.items(), basketball[5].items())
+        older = list(rows(BASKETBALL, self.page("wbb/raw/2019/1633626.json.gz")))
+        self.assertIn("End of 1st Period", [r.get("both_text") for r in older if not is_play(r)])
+        baseball = list(rows(BASEBALL, self.page("ncaa/raw/2012/758301.json.gz")))
+        want = {"period": "1st Inning", "section": "tbody", "team_1": "Brown", "team_2": "FIU", "Score": "2-0", "team_2_text": None}
+        self.assertLessEqual((want | {"team_1_text": "DiBiase, M homered to right field, 2 RBI Tyler, G scored."}).items(), baseball[2].items())
+        football = next(rows(FOOTBALL, self.page("mfb/raw/2027/6620120.json.gz")))
+        self.assertEqual(
+            football,
+            {
+                "period": "1st Quarter",
+                "situation": "1st & 10 at APP35",
+                "text": "(15:00) London,James kickoff 65 yards to the CLT00, Touchback.",
+                "drive.class": "non_scoring_play",
+                "drive.team": "Charlotte",
+                "drive.result": "PUNT",
+                "drive.detail": "15:00,CLT25, 3 plays, 5 yards, 01:17",
+                "drive.score": "0 - 0",
+            },
+        )
+
+    def test_a_changed_page_stops_the_reader(self):
+        basketball, football = self.page("mbb/raw/2027/6659130.json.gz"), self.page("mfb/raw/2027/6620120.json.gz")
+        changes = {
+            "renamed column": (BASKETBALL, basketball.replace(">Score</th>", ">Total</th>")),
+            "extra cell": (BASKETBALL, basketball.replace("<td>19:58:00</td>", "<td>19:58:00</td><td>x</td>", 1)),
+            "renamed card": (BASKETBALL, basketball.replace('class="card table-responsive"', 'class="card"', 1)),
+            "renamed quarter": (FOOTBALL, football.replace('<div class="drives">', '<div class="drive-list">', 1)),
+            "new drive class": (FOOTBALL, football.replace('<h5 class="non_scoring_play">', '<h5 class="other">', 1)),
+            "third span in a play": (FOOTBALL, football.replace("Touchback.</br>\n", "Touchback.</br></span><span>\n", 1)),
+        }
+        for name, (sport, page) in changes.items():
+            with self.subTest(name):
+                self.assertNotIn(page, (basketball, football))
+                with self.assertRaises(Layout):
+                    list(rows(sport, page))
+
+    def test_build_leaves_out_and_names_games_without_plays(self):
+        with tempfile.TemporaryDirectory() as out:
+            record = self.build("ncaa_mfb", 2021, out)  # the 2022 folder is the season that started in 2021
+            self.assertEqual((record["games"], record["plays"], record["rows"], record["differences"]), (2, 226, 226, 0))
+            self.assertEqual((record["games_without_plays"], record["games_without_page"]), (["2083015"], []))
+            frame = pl.read_parquet(f"{out}/play_by_play_2021.parquet")
+            self.assertEqual(frame["source_game_id"].unique().to_list(), ["2082019"])
+            self.assertEqual(json.loads(pathlib.Path(out, "2021.json").read_text()), record)
+
+    def test_build_keeps_division_one_baseball_only(self):
+        with tempfile.TemporaryDirectory() as out:
+            record = self.build("ncaa_baseball", 2026, out)
+            self.assertEqual((record["games"], record["games_in_other_divisions"], record["plays"]), (1, 1, 98))
+        with self.assertRaisesRegex(RuntimeError, "in no schedule"):
+            ncaa.division_one(["ncaa/raw/2026/1.json.gz"], f"{self.dir}/ncaa/schedule_master/parquet/2026.parquet")
+
+    def test_a_season_without_any_play_is_refused(self):
+        with tempfile.TemporaryDirectory() as out, self.assertRaisesRegex(RuntimeError, "no plays"):
+            self.build("ncaa_baseball", 2013, out)
+
+    def test_check_catches_damage(self):
+        path = f"{self.dir}/mbb/raw/2010/1108380.json.gz"
+        with tempfile.TemporaryDirectory() as out:
+            self.build("ncaa_mbb", 2010, out)
+            table = pq.read_table(f"{out}/play_by_play_2010.parquet")
+
+        def found(changed):
+            stored = [{k: v for k, v in r.items() if k != "source_game_id"} for r in changed.to_pylist()]
+            return ncaa.check_game((BASKETBALL, path, stored))
+
+        def with_cell(name, row, value):
+            values = table[name].to_pylist()
+            self.assertNotEqual(values[row], value)
+            values[row] = value
+            return table.set_column(table.schema.get_field_index(name), name, pa.array(values, pa.string()))
+
+        self.assertEqual(found(table), [])
+        event = next(i for i, v in enumerate(table["team_1_text"].to_pylist()) if v)
+        damaged = {
+            "changed": with_cell("team_1_text", event, "x"),
+            "blanked": with_cell("team_1_text", event, None),
+            "other side": with_cell("team_2_text", event, "x"),
+            "score": with_cell("Score", event, "99-0"),
+            "period": with_cell("period", event, "2nd Half"),
+            "invented bold": with_cell("both_bold", event, "x"),
+            "dropped": table.slice(0, table.num_rows - 1),
+            "repeated": pa.concat_tables([table, table.slice(table.num_rows - 1)]),
+            "swapped": table.take([1, 0, *range(2, table.num_rows)]),
+            "no rows": table.slice(0, 0),
+        }
+        for name, changed in damaged.items():
+            with self.subTest(name):
+                self.assertGreater(len(found(changed)), 0)
+
+
+class FakeRelease:
+    """The release calls `publish` makes. `drop` never arrives; the run stops before upload number `stop_before`."""
+
+    def __init__(self, drop=None, stop_before=None):
+        self.drop, self.stop_before, self.release, self.assets, self.uploads = drop, stop_before, None, {}, 0
+
+    def run(self, *cmd, **_):
+        assert cmd[:2] == ("gh", "release") and refresh.REPO in cmd
+        if cmd[2] == "create":
+            assert "--draft" in cmd and "--latest=false" in cmd and self.release is None
+            self.release = {"id": 1, "tag_name": cmd[3], "draft": True}
+        else:
+            assert cmd[2] == "upload" and self.release["draft"]
+            self.uploads += 1
+            if self.uploads == self.stop_before:
+                raise RuntimeError("stopped")
+            if pathlib.Path(cmd[4]).name != self.drop:
+                self.assets[pathlib.Path(cmd[4]).name] = refresh.sha256(cmd[4])
+
+    def gh_api(self, path, *args):
+        if "/assets" in path:
+            return json.dumps([{"name": n, "digest": f"sha256:{s}", "state": "uploaded"} for n, s in self.assets.items()])
+        if "PATCH" in args:
+            assert "draft=false" in args and "make_latest=false" in args
+            self.release["draft"] = False
+            return "{}"
+        return json.dumps([self.release] if self.release else [])
+
+
+class Publish(unittest.TestCase):
+    """Uses two real football seasons, 2013 and 2014, built from one game and renamed to sit side by side."""
+
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.built = pathlib.Path(folder.name, "built")
+        cls.built.mkdir()
+        source = "ncaa_mfb"
+        with mock.patch.object(ncaa, "list_commit", lambda repo, commit, work: tree(source)), tempfile.TemporaryDirectory() as work:
+            record = ncaa.build(source, 2013, COMMITS[source], work, str(cls.built), 1)
+        shutil.copyfile(cls.built / record["file"], cls.built / "play_by_play_2014.parquet")
+        (cls.built / "2014.json").write_text(json.dumps(record | {"season": 2014, "file": "play_by_play_2014.parquet"}))
+
+    def publish(self, release, really=True, built=None, expected=(2013, 2014)):
+        with mock.patch.multiple(ncaa, run=release.run, gh_api=release.gh_api), tempfile.TemporaryDirectory() as work:
+            return ncaa.publish("ncaa_mfb", str(built or self.built), work, really, expected)
+
+    def test_publishes_every_file_once(self):
+        release = FakeRelease()
+        self.assertIn("nothing uploaded", self.publish(release, really=False))
+        self.assertIsNone(release.release)
+        self.assertIn("[published]", self.publish(release))
+        self.assertEqual(sorted(release.assets), ["manifest.json", "play_by_play_2013.parquet", "play_by_play_2014.parquet", "timestamp.json"])
+        self.assertFalse(release.release["draft"])
+        with self.assertRaisesRegex(refresh.Refused, "already published"):
+            self.publish(release)
+
+    def test_stays_a_draft_when_a_file_is_missing(self):
+        release = FakeRelease(drop="play_by_play_2014.parquet")
+        with self.assertRaisesRegex(RuntimeError, "stays a draft"):
+            self.publish(release)
+        self.assertTrue(release.release["draft"])
+
+    def test_a_stopped_upload_continues(self):
+        release = FakeRelease(stop_before=2)
+        with self.assertRaisesRegex(RuntimeError, "stopped"):
+            self.publish(release)
+        self.assertTrue(release.release["draft"])
+        self.publish(release)
+        # one before the stop, the stopped one, then the three that were left
+        self.assertEqual((release.uploads, release.release["draft"]), (5, False))
+
+    def test_refuses_files_that_are_not_the_checked_ones(self):
+        def changed(edit):
+            folder = tempfile.TemporaryDirectory()
+            self.addCleanup(folder.cleanup)
+            built = pathlib.Path(folder.name, "built")
+            shutil.copytree(self.built, built)
+            edit(built)
+            return built
+
+        def other_commit(built):
+            record = json.loads((built / "2014.json").read_text())
+            (built / "2014.json").write_text(json.dumps(record | {"commit": "0" * 40}))
+
+        cases = {
+            "not the file": lambda b: (b / "play_by_play_2014.parquet").write_bytes(b"x"),
+            "different commits": other_commit,
+            "no built files": lambda b: [p.unlink() for p in b.glob("*.json")],
+        }
+        for message, edit in cases.items():
+            with self.subTest(message), self.assertRaisesRegex(refresh.Refused, message):
+                self.publish(FakeRelease(), built=changed(edit))
+        with self.assertRaisesRegex(refresh.Refused, "but ncaa-mfb-football-raw has"):
+            self.publish(FakeRelease(), expected=(2013, 2014, 2015))
+
+
+if __name__ == "__main__":
+    unittest.main()

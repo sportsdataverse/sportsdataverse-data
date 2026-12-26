@@ -36,11 +36,41 @@ A season file is replaced only after:
 The new copy is uploaded under a temporary name and verified before it takes the old one's place. `manifest.json`
 records, for each refreshed season, the raw commit and a hash of the raw files it was built from (`source_files_sha256`).
 
+## The NCAA's own site
+
+Four more releases hold play-by-play as stats.ncaa.org prints it. They were built once and are not part of the daily
+refresh.
+
+| Source | Release | Saved pages | Seasons are named by |
+|:--|:--|:--|:--|
+| `ncaa_mbb` | `source_ncaa_mbb_pbp` | `ncaa-mbb-hoops-raw`, `mbb/raw/` | the year they end |
+| `ncaa_wbb` | `source_ncaa_wbb_pbp` | `ncaa-wbb-hoops-raw`, `wbb/raw/` | the year they end |
+| `ncaa_baseball` | `source_ncaa_baseball_pbp` | `baseballr-data`, `ncaa/raw/` | their year |
+| `ncaa_mfb` | `source_ncaa_mfb_pbp` | `ncaa-mfb-football-raw`, `mfb/raw/` (folder 2026 is season 2025) | the year they start |
+
+The source is a web page, so a row is a row of the page and every value is its text. Outer spaces are trimmed;
+spelling, inner spacing and order stay as printed. Two columns of the page are named after the teams: `team_1` and
+`team_2` hold those names in page order, and `team_1_text` and `team_2_text` the cells. All columns are in
+`COLUMNS` in `ncaa_pages.py`.
+
+- Baseball is Division I only, by the season's schedule. The raw folder also holds other divisions.
+- A game whose tables hold no plays has no rows and is listed in `manifest.json`. That is most games in baseball
+  from 2013 to 2016.
+- An unknown page layout stops the build. The finished file is compared with the pages as a second, unrelated parser
+  reads them (`ncaa_check.py`), then opened with polars.
+- Never request stats.ncaa.org from here: only pages already saved in the raw repositories are read.
+
+`.github/workflows/source-pbp-ncaa.yml` builds every season and uploads nothing. A second run, given the first one's
+id, puts the files in a draft release, verifies them there, and only then makes it public. A published release is
+refused, so changing one needs new code on purpose.
+
 ## By hand
 
 ```sh
 uv run --no-project --python 3.13 --with-requirements data-raw/source_pbp/requirements.txt \
   python data-raw/source_pbp/refresh.py nhl_nhl          # dry run: builds and checks into build/source_pbp/
+uv run --no-project --python 3.13 --with-requirements data-raw/source_pbp/requirements.txt \
+  python data-raw/source_pbp/ncaa.py build ncaa_mfb 2025         # builds and checks one NCAA season, same folder
 uv run --no-project --python 3.13 --with-requirements data-raw/source_pbp/requirements.txt \
   python -m unittest discover -s data-raw/source_pbp     # needs network
 ```
