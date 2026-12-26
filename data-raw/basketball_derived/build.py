@@ -97,6 +97,15 @@ def _regulation_periods(league: str, season: int, schedule: pl.DataFrame) -> dic
     return {game: game_regulation_periods(league, season=season, format_regulation_periods=periods) for game, periods in rows.iter_rows()}
 
 
+def _without_unnamed(players: pl.DataFrame) -> pl.DataFrame:
+    """Leave out the players ESPN lists without an id who have nothing recorded.
+
+    They sat out, and two on one team can't be told apart. One with a stat stays, for the checks to judge."""
+    stats = [c for c, t in players.schema.items() if t.is_numeric() and c not in (*KEYS["game_player_splits"], "season")]
+    recorded = pl.any_horizontal(pl.col(stats).fill_null(0).fill_nan(0) != 0)
+    return players.filter(pl.col("athlete_id").is_not_null() | recorded)
+
+
 def _keyed(parts: list[pl.DataFrame], season: int, keys: list[str]) -> pl.DataFrame:
     df = pl.concat(parts, how="vertical").with_columns(pl.lit(season, dtype=pl.Int32).alias("season"))
     rest = [c for c in df.columns if c not in ("game_id", "season")]
@@ -134,7 +143,7 @@ def game_splits(league: str, season: int, workers: int | None = None) -> dict[st
         df = _keyed(teams, season, KEYS["game_team_splits"])
         out["game_team_splits"] = Built(df, {"games_read": len(jobs), "failed": failed, **_scores(df, schedule)})
     if players:
-        df = _keyed(players, season, KEYS["game_player_splits"])
+        df = _without_unnamed(_keyed(players, season, KEYS["game_player_splits"]))
         out["game_player_splits"] = Built(df, {"games_read": len(jobs), "failed": failed, **_box_points(df, boxes)})
     return out
 
