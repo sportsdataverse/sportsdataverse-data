@@ -1,0 +1,132 @@
+# Builds the four `source_ncaa_*_pbp` releases, play-by-play exactly as stats.ncaa.org prints it, and publishes them
+# once, by hand only. Code and rules: data-raw/source_pbp/. Pages come from the raw repositories; nothing here
+# requests stats.ncaa.org.
+#
+# Two runs, so that what was looked at is what goes out:
+#   1. leave `publish_run` empty: every season is built, checked and kept with the run for 14 days. Nothing is uploaded.
+#   2. run again with that run's id as `publish_run` to upload its files. A release that already exists is refused.
+# Publishing all four takes about 270 of the job token's 1,000 API requests an hour (three or four a file).
+name: NCAA source play-by-play
+run-name: ${{ inputs.publish_run && 'publish' || 'build' }} ${{ inputs.source || 'pull request' }}${{ inputs.seasons && format(' {0}', inputs.seasons) || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Source"
+        type: choice
+        default: all
+        options: [all, ncaa_mbb, ncaa_wbb, ncaa_baseball, ncaa_mfb]
+      seasons:
+        description: "Seasons to build, space separated (empty: every season; publishing needs every season)"
+        default: ''
+      publish_run:
+        description: "Id of the build run whose files to publish (empty: build only)"
+        default: ''
+  pull_request:
+    paths: ['data-raw/source_pbp/ncaa*', 'data-raw/source_pbp/refresh.py', 'data-raw/source_pbp/requirements.txt', '.github/workflows/source-pbp-ncaa.yml']
+
+permissions:
+  contents: read
+
+env:
+  PYTHON: uv run --no-project --python 3.13 --with-requirements data-raw/source_pbp/requirements.txt python data-raw/source_pbp/ncaa.py
+
+jobs:
+  plan:
+    if: ${{ !inputs.publish_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - id: plan
+        env:
+          # a pull request builds one short season
+          SOURCE: ${{ inputs.source || 'ncaa_mfb' }}
+          SEASONS: ${{ inputs.source && inputs.seasons || !inputs.source && '2020' || '' }}
+        run: |
+          [[ "$SEASONS" =~ ^[0-9\ ]*$ ]]
+          args=()
+          if [ "$SOURCE" != all ]; then args+=("$SOURCE"); fi
+          if [ -n "$SEASONS" ]; then read -ra seasons <<< "$SEASONS"; args+=(--seasons "${seasons[@]}"); fi
+          jobs=$($PYTHON plan "${args[@]}")
+          echo "$jobs"
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    name: build ${{ matrix.job.source }} ${{ matrix.job.season }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Build and check
+        env:
+          SOURCE: ${{ matrix.job.source }}
+          SEASON: ${{ matrix.job.season }}
+          COMMIT: ${{ matrix.job.commit }}
+        run: $PYTHON build "$SOURCE" "$SEASON" --commit "$COMMIT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.job.source }}-${{ matrix.job.season }}
+          path: build/source_pbp/${{ matrix.job.source }}
+          if-no-files-found: error
+          retention-days: 14
+          # parquet is already compressed
+          compression-level: 0
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_run && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: source-pbp-ncaa-publish-${{ matrix.source }}
+    strategy:
+      # a source that is already public is refused, and the others go on
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        source: ${{ fromJSON(inputs.source != 'all' && format('["{0}"]', inputs.source) || '["ncaa_mfb","ncaa_baseball","ncaa_wbb","ncaa_mbb"]') }}
+    name: publish ${{ matrix.source }}
+    steps:
+      - name: Check that the run is a finished build of this workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.publish_run }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          got=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '"\(.event) \(.conclusion) \(.head_branch) \(.path)"')
+          echo "$got"
+          [ "$got" = "workflow_dispatch success main .github/workflows/source-pbp-ncaa.yml" ]
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ matrix.source }}-*
+          path: built
+          merge-multiple: true
+          run-id: ${{ inputs.publish_run }}
+          github-token: ${{ github.token }}
+      - name: Check again and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ matrix.source }}
+        run: $PYTHON publish "$SOURCE" --built built --publish
