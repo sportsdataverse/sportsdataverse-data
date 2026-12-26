@@ -86,9 +86,10 @@ class Splits(unittest.TestCase):
         found = checks.problems("game_player_splits", "wbb", 2014, built)
         self.assertFalse([f for f in found if "rows share" in f], found)
         # one with a stat is kept, not lost
-        first = pl.int_range(pl.len()) == 0
-        scorer = built.frame.with_columns(pl.when(~first).then("athlete_id").alias("athlete_id"), pl.when(first).then(2).otherwise("points").alias("points"))
-        self.assertEqual(build._without_unnamed(scorer).height, scorer.height)
+        box = one("wbb", "player_boxscore", 2014)
+        scored = box.with_columns(pl.when(pl.col("athlete_id").is_null()).then(2).otherwise("points").alias("points"))
+        self.assertEqual(box.height - build._without_unnamed(box).height, 3)
+        self.assertEqual(build._without_unnamed(scored).height, box.height)
 
     def test_wrong_points_are_refused(self):
         built = self.built["game_team_splits"]

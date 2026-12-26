@@ -97,13 +97,15 @@ def _regulation_periods(league: str, season: int, schedule: pl.DataFrame) -> dic
     return {game: game_regulation_periods(league, season=season, format_regulation_periods=periods) for game, periods in rows.iter_rows()}
 
 
-def _without_unnamed(players: pl.DataFrame) -> pl.DataFrame:
-    """Leave out the players ESPN lists without an id who have nothing recorded.
+BOX_STATS = ("minutes", "points", "field_goals_attempted", "free_throws_attempted", "rebounds", "assists", "steals", "blocks", "turnovers", "fouls")
+
+
+def _without_unnamed(boxes: pl.DataFrame) -> pl.DataFrame:
+    """Leave out the players ESPN's box scores list without an id who have nothing recorded.
 
     They sat out, and two on one team can't be told apart. One with a stat stays, for the checks to judge."""
-    stats = [c for c, t in players.schema.items() if t.is_numeric() and c not in (*KEYS["game_player_splits"], "season")]
-    recorded = pl.any_horizontal(pl.col(stats).fill_null(0).fill_nan(0) != 0)
-    return players.filter(pl.col("athlete_id").is_not_null() | recorded)
+    recorded = pl.any_horizontal(pl.col(BOX_STATS).cast(pl.Float64).fill_null(0) != 0)
+    return boxes.filter(pl.col("athlete_id").is_not_null() | recorded)
 
 
 def _keyed(parts: list[pl.DataFrame], season: int, keys: list[str]) -> pl.DataFrame:
@@ -118,7 +120,7 @@ def game_splits(league: str, season: int, workers: int | None = None) -> dict[st
     from sportsdataverse.nba.nba_game_page import game_regulation_periods
 
     plays = _load(league, "pbp", season)
-    boxes = _load(league, "player_boxscore", season)
+    boxes = _without_unnamed(_load(league, "player_boxscore", season))
     schedule = _load(league, "schedule", season)
     if plays.is_empty() or schedule.is_empty():
         return {}
@@ -143,7 +145,7 @@ def game_splits(league: str, season: int, workers: int | None = None) -> dict[st
         df = _keyed(teams, season, KEYS["game_team_splits"])
         out["game_team_splits"] = Built(df, {"games_read": len(jobs), "failed": failed, **_scores(df, schedule)})
     if players:
-        df = _without_unnamed(_keyed(players, season, KEYS["game_player_splits"]))
+        df = _keyed(players, season, KEYS["game_player_splits"])
         out["game_player_splits"] = Built(df, {"games_read": len(jobs), "failed": failed, **_box_points(df, boxes)})
     return out
 
