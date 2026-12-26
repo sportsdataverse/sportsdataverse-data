@@ -1,0 +1,75 @@
+# Publishes the `ncaa_mbb_blended_rating` and `ncaa_wbb_blended_rating` releases: one blended rating per college
+# player and season. sportsdataverse-py rates every season from committed settings (nothing is fitted here) and the
+# published stats.ncaa.org releases; data-raw/blended_rating/ checks the tables and uploads them. Started by hand.
+name: Blended college rating
+
+on:
+  workflow_dispatch:
+    inputs:
+      league:
+        description: "League to publish"
+        type: choice
+        default: both
+        options: [both, mens, womens]
+      last_season:
+        description: "Newest season (ending year)"
+        default: "2027"
+      dry_run:
+        description: "Build and check only, publish nothing"
+        type: boolean
+        default: false
+  pull_request:
+    paths: ['data-raw/blended_rating/**', '.github/workflows/blended-rating.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  rate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    concurrency:
+      group: blended-rating-${{ matrix.league }}-${{ github.event_name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        league: ${{ fromJSON(inputs.league && inputs.league != 'both' && format('["{0}"]', inputs.league) || '["mens","womens"]') }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: data
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: sportsdataverse/sportsdataverse-py
+          path: py
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - run: uv sync --frozen --no-dev --python 3.13
+        working-directory: py
+      - name: Rate every season
+        working-directory: py
+        env:
+          LEAGUE: ${{ matrix.league }}
+          LAST: ${{ inputs.last_season || '2027' }}
+        run: |
+          uv run --frozen --no-dev python -m tools.models.cbb_blended_rating.run rate --league "$LEAGUE" \
+            --root ../inputs --constants "tools/models/cbb_blended_rating/constants_$LEAGUE.json" --out ../tables \
+            --seasons $(seq 2013 "$LAST")
+      - name: Check and publish
+        working-directory: py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.league }}
+          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && !inputs.dry_run }}
+        run: |
+          args=(--league "$LEAGUE" --tables ../tables --inputs ../inputs --out ../release)
+          if [ "$PUBLISH" = true ]; then args+=(--publish); fi
+          PYTHONPATH=. uv run --frozen --no-dev python ../data/data-raw/blended_rating/publish.py "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.league }}
+          path: release
+          retention-days: 7
