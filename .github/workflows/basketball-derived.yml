@@ -1,0 +1,93 @@
+# Builds the derived basketball releases (officials by season, team and player splits by game, shots with the ten
+# players on the court) from this repository's own releases. Code, checks and rules: data-raw/basketball_derived/.
+# The daily run refreshes the current season of releases that already exist. A first publish, or a past season, is a
+# run by hand: it is a dry run unless `dry_run` is unticked.
+name: Derived basketball tables
+
+on:
+  schedule:
+    # after the producer repositories' overnight updates
+    - cron: '40 16 * * *'
+  workflow_dispatch:
+    inputs:
+      table:
+        description: "Table to build"
+        type: choice
+        default: official_seasons
+        options: [official_seasons, game_splits, shot_lineups]
+      league:
+        description: "League (shot_lineups: nba and wnba only)"
+        type: choice
+        default: all
+        options: [all, nba, wnba, mbb, wbb]
+      seasons:
+        description: "Years and ranges, space separated (2014 2016-2020), or `all`; empty for the current season"
+        default: ""
+      dry_run:
+        description: "Build and check only, upload nothing"
+        type: boolean
+        default: true
+      allow_drops:
+        description: "Publish although published rows, games or columns are gone"
+        type: boolean
+        default: false
+  pull_request:
+    paths: ['data-raw/basketball_derived/**', '.github/workflows/basketball-derived.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - run: uv run --no-project --python 3.13 --with-requirements data-raw/basketball_derived/requirements.txt python -m unittest discover -v -s data-raw/basketball_derived
+
+  build:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: write
+    concurrency:
+      group: basketball-derived-${{ matrix.table }}-${{ matrix.league }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        table: ${{ fromJSON(inputs.table && format('["{0}"]', inputs.table) || '["official_seasons","game_splits","shot_lineups"]') }}
+        league: ${{ fromJSON(inputs.league && inputs.league != 'all' && format('["{0}"]', inputs.league) || '["nba","wnba","mbb","wbb"]') }}
+        exclude:
+          - table: shot_lineups
+            league: mbb
+          - table: shot_lineups
+            league: wbb
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Build, check and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TABLE: ${{ matrix.table }}
+          LEAGUE: ${{ matrix.league }}
+          SEASONS: ${{ inputs.seasons }}
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          ALLOW_DROPS: ${{ inputs.allow_drops }}
+        run: |
+          args=("$TABLE" "$LEAGUE")
+          read -ra seasons <<< "$SEASONS"
+          if [ "${#seasons[@]}" -gt 0 ]; then args+=(--seasons "${seasons[@]}"); fi
+          if [ "$BY_HAND" != true ]; then args+=(--publish); fi
+          if [ "$BY_HAND" = true ] && [ "$DRY_RUN" = false ]; then args+=(--publish --create); fi
+          if [ "$ALLOW_DROPS" = true ]; then args+=(--allow-drops); fi
+          uv run --no-project --python 3.13 --with-requirements data-raw/basketball_derived/requirements.txt \
+            python data-raw/basketball_derived/publish.py "${args[@]}"
