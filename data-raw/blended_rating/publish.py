@@ -11,6 +11,7 @@ Nothing is uploaded unless every season passes :func:`check`.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from datetime import date
 from pathlib import Path
@@ -73,7 +74,7 @@ def last_game(inputs: Path, season: int) -> date:
 
 
 def upload(files: list[Path], tag: str, notes: Path) -> None:
-    """Create the release, or refresh its notes, then replace its files."""
+    """Create the release or refresh its notes, replace its files, and compare the hashes GitHub holds with ours."""
     try:
         release = json.loads(_invoke_gh(["api", f"repos/{DEFAULT_REPO}/releases/tags/{tag}"]))
     except _GhCliError as exc:
@@ -84,6 +85,12 @@ def upload(files: list[Path], tag: str, notes: Path) -> None:
     else:
         _invoke_gh(["api", "-X", "PATCH", f"repos/{DEFAULT_REPO}/releases/{release['id']}", "-F", f"body=@{notes}"])
     sportsdataverse_upload(files, tag)
+    release_id = json.loads(_invoke_gh(["api", f"repos/{DEFAULT_REPO}/releases/tags/{tag}"]))["id"]
+    held = json.loads(_invoke_gh(["api", f"repos/{DEFAULT_REPO}/releases/{release_id}/assets?per_page=100"]))
+    digests = {asset["name"]: asset["digest"] for asset in held}
+    wrong = [f.name for f in files if digests.get(f.name) != f"sha256:{hashlib.sha256(f.read_bytes()).hexdigest()}"]
+    if wrong:
+        raise SystemExit(f"{tag}: {len(wrong)} files are missing or differ on the release: {', '.join(wrong)}")
 
 
 def main() -> None:
