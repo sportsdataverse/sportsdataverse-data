@@ -1,2 +1,2 @@
 polars==2.2.0
-sportsdataverse @ git+https://github.com/sportsdataverse/sportsdataverse-py@6b60c01eb55aa73de1b39601202ed027cf676059
+sportsdataverse @ git+https://github.com/sportsdataverse/sportsdataverse-py@c73b7a4b4af793533cdb6390249dc841e67fa10a
