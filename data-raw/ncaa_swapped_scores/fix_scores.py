@@ -18,10 +18,12 @@ import gzip
 import hashlib
 import json
 import mmap
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -172,13 +174,16 @@ def gh(*args: str) -> str:
 
 
 def download(tag: str, name: str, folder: Path) -> None:
+    """From the public address, which spends none of the job token's 1,000 API requests an hour."""
+    url = f"https://github.com/{REPO}/releases/download/{tag}/{name}"
     for attempt in range(5):
-        done = subprocess.run(
-            ["gh", "release", "download", tag, "-R", REPO, "-D", str(folder), "-p", name, "--clobber"], check=False
-        )
-        if done.returncode == 0:
+        try:
+            with urllib.request.urlopen(url, timeout=120) as src, (folder / name).open("wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
             return
-        time.sleep(10 * (attempt + 1))
+        except OSError as error:
+            print(f"{name}: {error}", flush=True)
+            time.sleep(10 * (attempt + 1))
     sys.exit(f"could not download {name}")
 
 
@@ -186,25 +191,25 @@ def tag_of(name: str) -> str:
     return name.split(".")[0].rsplit("_", 1)[0]
 
 
-def released_digest(tag: str, name: str) -> str | None:
-    release = gh("api", f"repos/{REPO}/releases/tags/{tag}", "--jq", ".id").strip()
-    for page in range(1, 11):
-        assets = json.loads(gh("api", f"repos/{REPO}/releases/{release}/assets?per_page=100&page={page}"))
-        for a in assets:
-            if a["name"] == name and a["state"] == "uploaded":
-                return (a["digest"] or "").removeprefix("sha256:")
-        if len(assets) < 100:
-            break
-    return None
+def released_digests(tag: str) -> dict[str, str]:
+    """GitHub's own sha256 of every file on the release, in one request."""
+    release = json.loads(gh("api", f"repos/{REPO}/releases/tags/{tag}"))
+    return {a["name"]: (a["digest"] or "").removeprefix("sha256:") for a in release["assets"]}
 
 
-def upload(tag: str, path: Path, before: str) -> None:
+def wait_for_requests(needed: int = 60) -> None:
+    """Replacing a file deletes it first, so never start with too few API requests left to finish."""
+    while int(gh("api", "rate_limit", "--jq", ".resources.core.remaining")) < needed:
+        print("waiting for GitHub's hourly limit", flush=True)
+        time.sleep(120)
+
+
+def upload(tag: str, path: Path) -> None:
     want = sha256(path)
-    if released_digest(tag, path.name) != before:
-        sys.exit(f"{path.name} was published while this ran, so it is not touched")
     for attempt in range(5):
+        wait_for_requests()
         subprocess.run(["gh", "release", "upload", tag, str(path), "-R", REPO, "--clobber"], check=False)
-        if released_digest(tag, path.name) == want:
+        if released_digests(tag).get(path.name) == want:
             print(f"published {path.name}", flush=True)
             return
         time.sleep(10 * (attempt + 1))
@@ -248,9 +253,14 @@ def run(league: str, season: int, publish: bool) -> None:
             sys.exit(f"not the checked bytes: {wrong}")
         print(f"{len(todo)} files are the checked bytes", flush=True)
         if publish:
+            wait_for_requests()
+            now = {n: d for tag in tags.values() for n, d in released_digests(tag).items()}
+            moved = [n for n in todo if now.get(n) != expected[n]["before"]]
+            if moved:
+                sys.exit(f"published while this ran, so not touched: {moved}")
             for n in names:
                 if n in todo:
-                    upload(tag_of(n), out / n, expected[n]["before"])
+                    upload(tag_of(n), out / n)
 
 
 def stamp(league: str) -> None:

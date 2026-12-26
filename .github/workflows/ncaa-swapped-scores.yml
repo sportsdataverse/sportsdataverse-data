@@ -57,7 +57,8 @@ jobs:
       group: ncaa-swapped-scores-${{ matrix.run.league }}-${{ matrix.run.season }}
     strategy:
       fail-fast: false
-      max-parallel: 6
+      # each upload spends about four of the job token's 1,000 API requests an hour
+      max-parallel: 4
       matrix:
         run: ${{ fromJSON(needs.plan.outputs.runs) }}
     name: ${{ matrix.run.league }} ${{ matrix.run.season }}
