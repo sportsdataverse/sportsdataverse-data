@@ -71,6 +71,366 @@
   "after": "b48d1d0c89ea53ba8de47319e6813a70fe3285b27de4a6ea7961b84e2240f6c3",
   "before": "61184c4d0930e29e3e0c6d4664b06d95df7aa1a76ff74ceeeffaadb0d3e460d3"
  },
+ "ncaa_mbb_pbp_2016.csv.gz": {
+  "after": "7b6142cebba1d2eab6af701b944d01dca08d74abc2b5ba9df15ec92db56f4864",
+  "before": "752a17c82d3752230135b9a32c590a9fa23d97c01a02dd6f3419828c17d5191a"
+ },
+ "ncaa_mbb_pbp_2016.parquet": {
+  "after": "5652485f85d3c254bae11467ff2589af6e2f987015bc889419e5e809da9aa317",
+  "before": "c59d21ff417578cb9e2ff923077cfaa03cc44391e43a07ad160921de5a4d55fc"
+ },
+ "ncaa_mbb_pbp_2016.rds": {
+  "after": "79486c1096f0e857febf20f44c865b54db51a7f9b8915f160815a8494b711ea3",
+  "before": "16936de144ad972a2dae54015d1a3a4bb4a103db799a95247ced9e73cf29543b"
+ },
+ "ncaa_mbb_pbp_2017.csv.gz": {
+  "after": "7c3fa60b7174c5a34d8d3def617a169f80f31a8a7a67284a8c616e7661f33889",
+  "before": "16ee304af9fcd43aef175a18e546bbfb666712d0004a55e6c596d64703b36b6c"
+ },
+ "ncaa_mbb_pbp_2017.parquet": {
+  "after": "72b54bba31b0a33e316c0b3141c136a0da01e175b1259dbdad62c3310ffabd6a",
+  "before": "af71ec86aee1a30b1aa9a571a81253f888e75296678b094b6fac942bada0f74d"
+ },
+ "ncaa_mbb_pbp_2017.rds": {
+  "after": "db307955987cd03972bbec616972de17901324dc792e3d2a4c622bd3418f2faa",
+  "before": "19217093ac5e3e47b4a2c069103458e6f7ea2262831ff1c4b0154aa238e3896e"
+ },
+ "ncaa_mbb_pbp_2018.csv.gz": {
+  "after": "7c71c5725d7288fc8108f4c3082ea39a5a89154bc95fd611e7d9801ae6187c73",
+  "before": "30428aed2f5230c5bf1def4c9570c38a918e9f75a0623a18c90413ec52587f5e"
+ },
+ "ncaa_mbb_pbp_2018.parquet": {
+  "after": "c95409b1c06b086d0a23a31924c64d48d4cdc30ef6e9046b94f491a94fbee764",
+  "before": "00e89c0deec1612c186ee98a50339705aa581961a92aba5189f84e67f86d76d8"
+ },
+ "ncaa_mbb_pbp_2018.rds": {
+  "after": "8b96b6acada7f05d650bb0cf38ecac7eb152b944557bda8e393c4086162bf68e",
+  "before": "fbf65fca6c4f4c7da866d771eab7c5343de3dafe86a8de2ebbadec943e078140"
+ },
+ "ncaa_mbb_pbp_2019.csv.gz": {
+  "after": "7f0985304a19c156efa55a5dc0cc857cb2c52bee01c4fe01864e813aa7d8ab38",
+  "before": "016809ff26ec15da8cfb72617c5012492f03de0063e12f972b06e6a3e19bc1f2"
+ },
+ "ncaa_mbb_pbp_2019.parquet": {
+  "after": "f5990fb6a13d0b99ec6f05a892459522cb3ba690c97406909bd48530d3c9d079",
+  "before": "66777f2610368dd018bbd1fb11ecc6cc875ea784eb20a2de301c68361ccb2500"
+ },
+ "ncaa_mbb_pbp_2019.rds": {
+  "after": "9f9b9ae55af43f3b5684d07917181039b6950689f091beeac08d7a158cfa9309",
+  "before": "96c1bae5c679f9ced8e1e5babd9debc7e235a4d8727195b4950919191995b74b"
+ },
+ "ncaa_mbb_pbp_2020.csv.gz": {
+  "after": "8e11cac786def0a2259104bf716ab3653b2011502c62b651fe318e6115e4fa89",
+  "before": "de3112661e2fc9ed58e296509f6d431443b1e5347f4cec0a73ff4cdfa872f50f"
+ },
+ "ncaa_mbb_pbp_2020.parquet": {
+  "after": "5bef153c5214992ae60520b387a42f0c6022ad414ee1bdbca5fceb7f9a567139",
+  "before": "714c29b989dbb2419d6532717bd8b2d254d5ff580ac5b2745f248d7c73dadd7f"
+ },
+ "ncaa_mbb_pbp_2020.rds": {
+  "after": "a93614895f49f8177ff7114040b9312da8b96062c3a55c2285218f3945bfd370",
+  "before": "75135899e5b99fb4633db7e765b47b81a0438e55062e4981a56a6235a354eb10"
+ },
+ "ncaa_mbb_pbp_2021.csv.gz": {
+  "after": "dd4ee2229c08a81d69cb9dfce2a932f5636fb362e64cbef3ea157dd03491cb47",
+  "before": "0d807c79c1fb4786019b4aaaf8a730277e1e6987ba4e52ad0e82be4024364a2f"
+ },
+ "ncaa_mbb_pbp_2021.parquet": {
+  "after": "7120a876c0b43914a183e47e3eeabe51827753b726e905ecf2e0ab768812a081",
+  "before": "3d788ba99bc96c7ce74545e72ef85816d8139c12df445a70b3b824195e794e49"
+ },
+ "ncaa_mbb_pbp_2021.rds": {
+  "after": "0f307b2796378627d2adb64f70b2d264d0b9b8a8beba47614d850e0e60e0f911",
+  "before": "7b920e203a2dd921b09147449cefe5741742ca3b10f8b0d51e08635ee3e56f44"
+ },
+ "ncaa_mbb_pbp_2022.csv.gz": {
+  "after": "ddf76428abcf0885c63aea75d24b632b2e3dbdc926eb90576439d629b907ea05",
+  "before": "f1da3d42a98417aed1f2a17946b2da33014b42fca5b27271a08c1ca410ba4880"
+ },
+ "ncaa_mbb_pbp_2022.parquet": {
+  "after": "07728d9bac2663979f7b5a2455c2384baa678e63bc0db6172728eb9dbaed789a",
+  "before": "3909aa10f32d5928b64193831a543a92a592d1cc2812d3d59d026890f2ec45bf"
+ },
+ "ncaa_mbb_pbp_2022.rds": {
+  "after": "e61dfd36f9d0224ba0e95d5f8b58287a6db4a3d835a17ae6f3c8be3aa3859a79",
+  "before": "3356a81026d62da4256eca8e691b3596e043aa57f1d978c95c0e25d1bc6ce93b"
+ },
+ "ncaa_mbb_pbp_2023.csv.gz": {
+  "after": "a468220884a6f326a9737740eea7c848f286de5ab9a49b5941ec3daba54ff73f",
+  "before": "586596d77bf724589d4b71330a73f315722ee9eee2105307d874de1f25eccc35"
+ },
+ "ncaa_mbb_pbp_2023.parquet": {
+  "after": "6da357d799a89ab0b449bc693ab56bd1ac0f207b699ea8a5d2c618f7bdb1644f",
+  "before": "b17be1591bd6c09845c0ef02b5c2530e30e073231cdfcafe57ff4c60e13f6872"
+ },
+ "ncaa_mbb_pbp_2023.rds": {
+  "after": "046af8ca7ecf9e69cc4449c76b98eb2a450c5425eced784680a3980651cbdae0",
+  "before": "15df0f9b9d393925d3e52bb64bb1dec46bdef98b2996f3ce682d6eb0cdf8fd6d"
+ },
+ "ncaa_mbb_pbp_2024.csv.gz": {
+  "after": "eb5696ebe7a1fe223aea3e0de9979b05fd91b7ebb3546b528bb5e3ea6a6c49d0",
+  "before": "759fc9676e9c5cc924fc412bebf60d6c4b4c80e07fbdc2224468e5e05fcd8b6c"
+ },
+ "ncaa_mbb_pbp_2024.parquet": {
+  "after": "3b38db7d81cae14bdcfbec5e147d950267aec69e8a4c4eb62dacf78027da7ceb",
+  "before": "3277bbc2304ab9788a93c46bb969efb48ece017a0d4a4c86d50538dadf77f2dd"
+ },
+ "ncaa_mbb_pbp_2024.rds": {
+  "after": "a6de5bcaa2badfd3190cb1a3d652dfb51a0fb427a5a1cd237b81f15bb31b0120",
+  "before": "59c5701800726c4ff81bb692b5fd8658c1abc5bc3ab41d8cc2340fdd4e6a6499"
+ },
+ "ncaa_mbb_pbp_2025.csv.gz": {
+  "after": "4ec644f5b38d161ea72d0a88d4398a5451eb5c8b00b3aeb732ccbc3f92d01eec",
+  "before": "13aaeac0df6fca11c1165087f084c052aa6a922001a507c3cf3ead180d3e6aaa"
+ },
+ "ncaa_mbb_pbp_2025.parquet": {
+  "after": "a48f024eb8e392c7732cc693253ca096183121864fb9bb27fab1fa780c3c2032",
+  "before": "e15f0a462f33eb1d3ac7506a9eae3a6fa1766bbc1cff2633efe69521397abd11"
+ },
+ "ncaa_mbb_pbp_2025.rds": {
+  "after": "52850534d45e1ec8e5792813b2df98a62f728599909ab76f3c65e420287498a6",
+  "before": "4442d07723f6c7f7899cf469dcfe39545f18f311ed0c4d43a6aa6319a7ca01e2"
+ },
+ "ncaa_mbb_pbp_2026.csv.gz": {
+  "after": "3b704046c8ff2ce37490c2dc46d4a82b4ca5bc324e05a52ead6ec0fc28deaf21",
+  "before": "ac0a18bcc28ff1abbc274d1cd63c96bd5582c275d494cd460a2efe86b5ee7da0"
+ },
+ "ncaa_mbb_pbp_2026.parquet": {
+  "after": "0e45b3661f13aaf6122872d5e40ba8110d19a528c78f12fd94bc122e7391672a",
+  "before": "1541d3a928c29b2c0a0f08ad0c8f7ab22c7f60a99c90b1d6606bb4eade951645"
+ },
+ "ncaa_mbb_pbp_2026.rds": {
+  "after": "a8479190d07160ba42be52b7ff6e23c1a2abf4da95584de41b594cc478d8db7c",
+  "before": "7e61b3110a0d30e9676a75f4320ef228ef075015fdc7cf44226c5a42cfa715c3"
+ },
+ "ncaa_mbb_pbp_2027.csv.gz": {
+  "after": "f42b523b726e1d4edb8abb1129f2981b11d692e0efb0804b91168fff59bc1009",
+  "before": "2eea5da08f6f32f6aa7126300fe0ec9fb874b9f3fcd9c1961a8efaf1fef3a4c8"
+ },
+ "ncaa_mbb_pbp_2027.parquet": {
+  "after": "b38aa8f564fe5b1d50f91acae20a84af81b0beb5ebaf3a4257edc08ff30558a1",
+  "before": "dab5870fc30fdb0381354d2c2dd4e2f0e34ae6f6beefd83c243cecf5eac3ce48"
+ },
+ "ncaa_mbb_pbp_2027.rds": {
+  "after": "486e78cf536a91dea691071fcc53d5a7e3a75300291ca276c6ead31537444041",
+  "before": "647bf685f4b93f6ede513d07ff5c3c47a707054d0d39e7a9f8ed331636a34e30"
+ },
+ "ncaa_mbb_possessions_2010.csv.gz": {
+  "after": "2ae1d1b85aa6f2ac5cd40797a1d438cd991311d2745b9692471549ba1bd06751",
+  "before": "e347980a394c3ca136c6aed75a7810beb20f9cbe4fb4362d62228d85ee9c9c74"
+ },
+ "ncaa_mbb_possessions_2010.parquet": {
+  "after": "ab63b7568fa5fbf4fe80e0219cede5dda395c188821d4491abc7d1888cc51bbc",
+  "before": "fb2fb48a7f850bc79b710aaacd8aa85e393e93e62ace76697648cec847adf4ad"
+ },
+ "ncaa_mbb_possessions_2010.rds": {
+  "after": "8b88c32fa8899caac6ed7aae8dbfcba074abfa56e5b7942812e0f45e11c7fa08",
+  "before": "1e09461384999c7905c82d5ca60b47acaf569d27dd5729e512f4931851cda643"
+ },
+ "ncaa_mbb_possessions_2011.csv.gz": {
+  "after": "803e33a4bb5f8cd316da6e12551e2f7bcbffdb0ba072bd4cf73d882ce0e9b239",
+  "before": "0cae4b7dff68d464c90ade88a0c1d70f971244a334667f773a6c890128870c46"
+ },
+ "ncaa_mbb_possessions_2011.parquet": {
+  "after": "1053b92bc1ecc8eacf6be1e3ccebedb8f36e3d08d4c2688fe223a333f2db9dfb",
+  "before": "27fc032df3999e2fecbb2221522d677e9c5036f6fd4bf270514e35b6607cdd0c"
+ },
+ "ncaa_mbb_possessions_2011.rds": {
+  "after": "54f9ecb642ca08e76b7cedfa095f9d3a0292254054d01cc2aa23ce6787e23c7b",
+  "before": "e7c992035377c436cc43e2488b1ef19cd09bc2507d1121eba5bf008d15abffc7"
+ },
+ "ncaa_mbb_possessions_2012.csv.gz": {
+  "after": "d016a97a629b6f6e496b9f5e36075a8b36067a04b4c003e2a944ba87a8abf079",
+  "before": "00a587dc821c334e64fb4ac261784b1cc37e7d3bea456c32523e3cfbf4b65748"
+ },
+ "ncaa_mbb_possessions_2012.parquet": {
+  "after": "f081bc09630ef83b5556cc4bc7d153bdc53cac13bc01d888350cd6b2742aa66f",
+  "before": "46a08663e925c57a41a4a76410f5d2d867fa821ba66c7a8d36d832ed0d388d5b"
+ },
+ "ncaa_mbb_possessions_2012.rds": {
+  "after": "4bd3c24e96f3151480579bccc16b32ab339bc0fb9240155f536c62c6186a74db",
+  "before": "dff229905cf29a2d0a15510710600043477d59754b7802f0c053926627b129ce"
+ },
+ "ncaa_mbb_possessions_2013.csv.gz": {
+  "after": "24b4f466ffdfc9d94176db326b38bdc830a4eb6e8e99b60d75f2440e96a27a31",
+  "before": "3abb58c5e249384b1abe5857df9da155ed3827a94edf1ddf02807a1a10716c13"
+ },
+ "ncaa_mbb_possessions_2013.parquet": {
+  "after": "e0733ecd7b0fd52670d82c0ebf6b0da685ae1e71827aa94e12196dd3d02e7822",
+  "before": "383b3ddfa5bf1bdd02a66ffda9662ea2ef813713eb612dc7c024e94188f5daef"
+ },
+ "ncaa_mbb_possessions_2013.rds": {
+  "after": "ecd6d42601d03bc8ef33867c5e76e0a43571f62f886c096690c62a7e7feedfaa",
+  "before": "f30f75a85145b9909b08a01d84d888942b2a4c939f56324c390ceafdffdd4282"
+ },
+ "ncaa_mbb_possessions_2014.csv.gz": {
+  "after": "b088406379cd01adc4ca814e142b8153f00e2d93ecbf2c3691c96ec340c614ed",
+  "before": "1b73e05aef975c04a7422214e9475abf2c2a8ce11ad6460ee538e791f4f4c1d6"
+ },
+ "ncaa_mbb_possessions_2014.parquet": {
+  "after": "96b0b7a4910b2f10f3373be68cdca470cbbb0d1ea328d746653cbf61dcfb80dd",
+  "before": "1a1fb486272b8643c750184e6544f3f9e0b2b632a3b35714261fa46eacaf46b0"
+ },
+ "ncaa_mbb_possessions_2014.rds": {
+  "after": "4989042a32535aadaabbb8a7fa37e88b76d2be488cac27c05b498a2764bbcdfd",
+  "before": "c79050c9527f2cfc1b629f87c7c10ba75bdca13ef7ad21358841e679358641b5"
+ },
+ "ncaa_mbb_possessions_2015.csv.gz": {
+  "after": "8c878b93acdf01c38470eb2c17f3b136945b72ea0b9bf79b37861b82ef1ef47e",
+  "before": "f6f0e44785129a30bec29dbcfde64305b438ddd072351278e0071e7943c3d614"
+ },
+ "ncaa_mbb_possessions_2015.parquet": {
+  "after": "af8e64ad1c3a9d4381bcb91e031cb5b9e1b3f8f7cffcb68f69c25bd49dbb72a1",
+  "before": "e570d9f47322c120f5c1c983e670d75c615f05c80238f769226de458ea4daf05"
+ },
+ "ncaa_mbb_possessions_2015.rds": {
+  "after": "3c6c748b9561c93b8c7a7b57e5776f590e3b323cbeb0499067e5582dd7cdefd9",
+  "before": "bf0ebe42e99d01bc351ac9e6c189b276ad2ab5edbafe9867881c00b12916f0ff"
+ },
+ "ncaa_mbb_possessions_2016.csv.gz": {
+  "after": "8386e2ec722603177eac12592695c99902d578d48656ececb869119d25a0dd8a",
+  "before": "28ecc9ef4e3e6caf6883ef57fd035ff42412b44961f2872e33110b693739d1b0"
+ },
+ "ncaa_mbb_possessions_2016.parquet": {
+  "after": "3e0abc45d38d88c8d6850e4326183dbaf66501312d8c94ef98e50136bd63e917",
+  "before": "a627540ee3fe73cec4d950f7ee67d8caab61b5795c91b38e10c9c82dc6fad0bb"
+ },
+ "ncaa_mbb_possessions_2016.rds": {
+  "after": "e844833d084d7e0908f62ce3d133a1f9945c057153757abf791c5b42e2fa7d11",
+  "before": "953aa25d53df9d4e70c14142f8db75344f7a92284058e76d055e82713e97e734"
+ },
+ "ncaa_mbb_possessions_2017.csv.gz": {
+  "after": "3c6180ea8e630296d7416a505cffdacb69c627237d0737d84df71bf381eed503",
+  "before": "6ca3f09eb801667a1f52ebfeb7061d12f72e8800666c0a186d9ef0ff5d6ebca5"
+ },
+ "ncaa_mbb_possessions_2017.parquet": {
+  "after": "a5cbdee7461d6b6477b750c787258fce2331de2381e36e9bce0fa4bb7ae65bfa",
+  "before": "9189d2e4d3041291eb501e459fa0660a57d643c5bf960ffbc658314633a0dfba"
+ },
+ "ncaa_mbb_possessions_2017.rds": {
+  "after": "b30f2ce1f59f191157c626c7b60632a3a503ec78cb9c045eda56b2670a90b170",
+  "before": "b1978b5552f48849a4bf64adb276268dacf0ea0fa679477c745e14906e2f15c9"
+ },
+ "ncaa_mbb_possessions_2018.csv.gz": {
+  "after": "9a39325499d82a7e68d2e63eb96b752117626ee255fa81b10c2978c6ad140ff8",
+  "before": "3116b7d53f9c9b88b6ea274d9c11b33826dd4b3314910afd86be1515237591fa"
+ },
+ "ncaa_mbb_possessions_2018.parquet": {
+  "after": "35acce9d67fd67429fd2816aeca5a660cac7d92ba6bea21ba41b1c2feb814bdb",
+  "before": "88f75ec1b0ee93bb9b9a77e677a919851b859a78e659f0bd3f88f333d346cd1c"
+ },
+ "ncaa_mbb_possessions_2018.rds": {
+  "after": "ff55f9d6eec00546fa9cda3c140f7246734974f4984a1d40d6035efcef8cc638",
+  "before": "70a5987818829e09d987da903b14b7c84e7aab533f800194f186fa2026a3867d"
+ },
+ "ncaa_mbb_possessions_2019.csv.gz": {
+  "after": "fb2c69ce0368543c648a5312193464b0c665e54f8aa3410afea5d03318ab4ee4",
+  "before": "99fb4638ba507000a7d45877350a8731e19c84e86d52e1b8bfa0e4a2d38a0007"
+ },
+ "ncaa_mbb_possessions_2019.parquet": {
+  "after": "007376bcceec4d39d526c12bef186227070882b137190dd1c32c2fb852e22f28",
+  "before": "b1ee6e9637e6186bc38b25f803801cbc3f38a35525b979d059327dcae0b531f1"
+ },
+ "ncaa_mbb_possessions_2019.rds": {
+  "after": "2b89a10c04fdf333f733d00644f028329ae2931e30e443f68fb7910bced23ac9",
+  "before": "4666c927987aceb98fbdd8de9006a7f66dedeadabb35b85252e4593e50ed69ef"
+ },
+ "ncaa_mbb_possessions_2020.csv.gz": {
+  "after": "51139e2ae3753b0d2130a7109e78750ba994982228cee8d6948afc8f448a6c9e",
+  "before": "27a319386ed58acedc56ec0f516cf14de85c777ae0b0be143dfc5d9d5edb44a4"
+ },
+ "ncaa_mbb_possessions_2020.parquet": {
+  "after": "ba6797e037ece35dcd2bff489b212864508961aad26bb5f44bbcaa6e9d5bc045",
+  "before": "012f263da306dd8f76b8cfa3295e1212e481a74d0e4d4b41303fdde899a79df3"
+ },
+ "ncaa_mbb_possessions_2020.rds": {
+  "after": "ab8118c6974f6bc8f6264663d8c89dfd7170012a8bbc43b29999bfd531eb8787",
+  "before": "195b559856188b88c8d6a81d367055d3e5aa8151aa924a440b9e32f989246f28"
+ },
+ "ncaa_mbb_possessions_2021.csv.gz": {
+  "after": "bbe3dc42a324ef29032f56c0ac2e86a80b89b2e38432163b26a672e04a513ba7",
+  "before": "e6488851e56665af021fc3b625dfc47f095bbaa5339baf0c70356534ac3115ab"
+ },
+ "ncaa_mbb_possessions_2021.parquet": {
+  "after": "fd67ce573277e2a665de9102d90fa54dc95a8c83e8351e3e5d35e29d64b8258f",
+  "before": "1f79f72f9e9c88466e62070589d81b5afb9003b69e61715e65eff3702faa1655"
+ },
+ "ncaa_mbb_possessions_2021.rds": {
+  "after": "6e495dd4cdb59893d21497b613e451a933f688321a3227519d9a59b5812a34cc",
+  "before": "85fbbe95289cc238fe3341ed5ee33a1052b5640140c8b56da117d0771ba8def9"
+ },
+ "ncaa_mbb_possessions_2022.csv.gz": {
+  "after": "688aeabb0073bcf4cde34483aa6f15964643b49f10ff1b0f71d5e0a82d019b23",
+  "before": "141a047469ed33c04fa75978cfbb6b1c4926e2f57d1ca68951873f221f0fee7d"
+ },
+ "ncaa_mbb_possessions_2022.parquet": {
+  "after": "c312163867e6b5a0cdea348c13f13f074108733da27115f1b377aad3af8c7924",
+  "before": "a352a5682860390d5ec5d21649a7b402e131680a21c1682bec27a40ed15d9629"
+ },
+ "ncaa_mbb_possessions_2022.rds": {
+  "after": "3c7803376bde07f0702a9b9c7669199f503de3f1774ac5c86207464f0b997bed",
+  "before": "5e40c22a7c9aaf3d2812c996877cb398262c776bbdee9e928dd6f9bd69f2b8b3"
+ },
+ "ncaa_mbb_possessions_2023.csv.gz": {
+  "after": "7afb4120307f48e477c67287b579eb8b9f879e3bde4938a307c3d7d201ad944f",
+  "before": "7a085a8bfb1917973d79a459efeeec1f8f0aba8dc85473d1f6dd333cb82a7b39"
+ },
+ "ncaa_mbb_possessions_2023.parquet": {
+  "after": "1b52e362b00718b8614c12cd5ed5829cdc861b663dc37aeb0b1a5945607ccc88",
+  "before": "24e628455a715971ae70b0fb255918ecb5ee6ab74f07fb0b27dabf142ce53a9f"
+ },
+ "ncaa_mbb_possessions_2023.rds": {
+  "after": "174d3d36021c5a0078fe33dcc323519dff6fd22af9b9ef9cd61e0f11b6b60ba1",
+  "before": "cf0ad2bab381e7e94df08a0b998da8167555b2a2ae4efb7809cfff498044b9ba"
+ },
+ "ncaa_mbb_possessions_2024.csv.gz": {
+  "after": "3d1e6e5c11a1456064055cd11584ea85c12175f640c5c35d06f4b5239c463b6c",
+  "before": "ecf7bc90a9f838755d199a2e11fdd6c26c27f03cf5a59b04611a33260b305121"
+ },
+ "ncaa_mbb_possessions_2024.parquet": {
+  "after": "34c5a243e623abb11fa192198e1a28314fca36f69bb70533a54d17b8f348a0ed",
+  "before": "f34228d4e44af2d62c069973d724f898d3cf95cb91fea8a18c4d4dc77bed86c0"
+ },
+ "ncaa_mbb_possessions_2024.rds": {
+  "after": "a64adc9391582118599ed4f175ab390396d4ffff8da0ec6346a35384f92c3962",
+  "before": "793ec8559bcc9cfeae190450ee3ccb9a162f2b6e62d83d1e9e0e85fa9dd988cc"
+ },
+ "ncaa_mbb_possessions_2025.csv.gz": {
+  "after": "189804b154f308d66edf05a3d2a94c4aefe5b21403797fe4eabae4928faa0ab9",
+  "before": "789af69299a38099bc616bb0eeab2a3868573086df71b1a7ff9558f99ecd1b1e"
+ },
+ "ncaa_mbb_possessions_2025.parquet": {
+  "after": "672bc95a05e88ec3ba95c4b0a3e96319acc3fcb807e2850e6071cbeb6f28cec7",
+  "before": "dc49577948d89efd0591a7d0d3a541025487573eac9985548af12705dc60b547"
+ },
+ "ncaa_mbb_possessions_2025.rds": {
+  "after": "7acf3d712b0f0088944ac1499f95879502ccfbd80b62b125e7bdc175999d7e19",
+  "before": "2024acef911f4ed34243b644b17e981153a5bbcf0154cf4da91733b07f68c196"
+ },
+ "ncaa_mbb_possessions_2026.csv.gz": {
+  "after": "6cb87b5ffd0cd2f1d4624525b02e81a5db844c37e846b050e566d70ca69d5807",
+  "before": "3557559c217b367a9167188ed1d5321fb7f02b8f359dd1e321862606bb509983"
+ },
+ "ncaa_mbb_possessions_2026.parquet": {
+  "after": "05687557a9c1fb4c719687584fe42f4755b49e4ee58088c617d26a85e2bfe037",
+  "before": "513140cb4e30d53f36b7634dcbcfb14f64b93226805c5361aacce51c8491c8a1"
+ },
+ "ncaa_mbb_possessions_2026.rds": {
+  "after": "8b8705530770749a76c16bf937558bbb3673b7a0943ce07ac5b8cdd0c51dfae0",
+  "before": "4836928217132d51a765f6c1a61acd55bcc457e3753b3da82bd574598124206d"
+ },
+ "ncaa_mbb_possessions_2027.csv.gz": {
+  "after": "48b90b0d718ba4997036083c6c3b254b7d303392afddb773a50c0716b8330176",
+  "before": "e80d3a5577aa7633554ab4372dae40455d3a8976d971f132cba3f23c40d33bb1"
+ },
+ "ncaa_mbb_possessions_2027.parquet": {
+  "after": "45527da2cd22e82b566f0ff2fcd765fe6c724de1d259084844361c2f9a96d6b2",
+  "before": "cd9b67b2ff08701ce168e18ca4859c75fa1c971b526dcb9bcf5a3f4ee12645be"
+ },
+ "ncaa_mbb_possessions_2027.rds": {
+  "after": "cf959cb261bbcd8356f966e4c9e13d8303fddc86a385cfe0c0a362f3d3b81d8f",
+  "before": "0cd0bb1689296bf9d0cd61469af7687533ebbe84faf17a1afc8747e6e9fff9d9"
+ },
  "ncaa_mbb_schedule_2010.csv.gz": {
   "after": "58cfee5412bcd84c27a01f6e66371f0a136a4dce8e496ee3672bb78680e0ae61",
   "before": "18df4f522aacf83e3c32c1d8246431cf950ab63096f039af9391b8593f4184b2"
@@ -143,6 +503,150 @@
   "after": "63676ac00c70e9c513284dedfb1b1912d1452a5fa425da8f65f6da436e309637",
   "before": "f7c4b2720f7664f2091a7d817acc26f3bf61f2d92d14419f03c70dccae3eca77"
  },
+ "ncaa_mbb_schedule_2016.csv.gz": {
+  "after": "3d767f844bed536edffe479378e0b2d084fd4105014b0a9405138a490494c051",
+  "before": "c15d9591a4adc447a6c5d63f01640fe3bf7944467796a8a33485ce8748780420"
+ },
+ "ncaa_mbb_schedule_2016.parquet": {
+  "after": "056785f1fe84731d0f07eddf0edbad16433f70c611cdd3fd7b9cfa4c5725e4cf",
+  "before": "b2682f331f0b76fbdfde56fa3985d85f958e7b3c9d6f94ca04c4fb2cc36d71b8"
+ },
+ "ncaa_mbb_schedule_2016.rds": {
+  "after": "dd05d4570a758e7010e1d025ea93ae06f39735dabec53385a316fe0a8e8ab69b",
+  "before": "63b778719948f18f62e2cfc7b3dd5ec8e80e3ef3a56b0876d83c1cb067ada2c4"
+ },
+ "ncaa_mbb_schedule_2017.csv.gz": {
+  "after": "425e79ef939fbc1c7f76f58df0545327cb7a12608251c18ed3f1e17774fe6fcc",
+  "before": "873c4180ebc3a4c30f9907cc02d703c6460fc9787a8385c01f5c1c901651a861"
+ },
+ "ncaa_mbb_schedule_2017.parquet": {
+  "after": "3c6106804343e20656e8c03130c96df1ffab8fd15c225f0bc12a6d180ef00668",
+  "before": "2ac3896daa26b9f083f0cde786ca91c0a516938475e3e37eb76a6314eb053374"
+ },
+ "ncaa_mbb_schedule_2017.rds": {
+  "after": "006b104b44a9a3fe3e65c541b443c5bacbfde3c0b2f5ffab1a11408f9fb34f98",
+  "before": "57ebd7cbb4a50b1379c35bdcf1079e022d1f8f60ca15620ff9861887780967c9"
+ },
+ "ncaa_mbb_schedule_2018.csv.gz": {
+  "after": "c00c8e0e0d5b84149db1d4a7309d34add12e1734fd9b73dce640fdce79875576",
+  "before": "3f5422d23c5de0255074da98aaf0ddae7f74cbb48dd679cb59155c4b5ecdbb15"
+ },
+ "ncaa_mbb_schedule_2018.parquet": {
+  "after": "2d04f2f914326ed79a0dd8a13dfb5db8d06e506200502e0a51784876af82f067",
+  "before": "b5c88a913ccb5a08305f2d5d6cbecfbc403ec2f9aba8d9adf0d4c5c6d7f983e1"
+ },
+ "ncaa_mbb_schedule_2018.rds": {
+  "after": "0b1f010b72dd9e275fb60e1b77964b6088f36a0ba54a761956fb9bee3010d684",
+  "before": "d7072e451842ff8b73a4bd660560f318771e0196167900e34f1ffe346af86f17"
+ },
+ "ncaa_mbb_schedule_2019.csv.gz": {
+  "after": "098272b2cbd991e701e4d6f76362eec222b86a6295e67522385fdd89ab6fe17c",
+  "before": "7cdf1c752c24d6a7656c67f42c31c4c65bd063d191f0676ab11e033f5c252cc5"
+ },
+ "ncaa_mbb_schedule_2019.parquet": {
+  "after": "5a72f1a2bb71ca794ad500638700e072cc8f06bdebb5eaa2c01ee6b2b5d22823",
+  "before": "63c9061e443537a8ea41186a3d3913fd3e698db02fc4cfca41bb302384e24c86"
+ },
+ "ncaa_mbb_schedule_2019.rds": {
+  "after": "80211ccdec702d648b98c9f044c9e71f6f562da70ed3b86f8c23c27ee1d2189c",
+  "before": "7b5a6afb0dde848dd94ff3d9bf81dea178db22d009b503c4f5df53dd6003ac06"
+ },
+ "ncaa_mbb_schedule_2020.csv.gz": {
+  "after": "9d4044db4b0e9a56864265becf2fe3e2eafe648e12da31f0fe8f55c37340a593",
+  "before": "6ffec035eb6302d04267a15ee27724f789468158eb61bfc223a7a8f0bfd963e9"
+ },
+ "ncaa_mbb_schedule_2020.parquet": {
+  "after": "2e42038525edaf023733ce0796548bae33e1ace2528488e3fe88e8fe39a1b1b7",
+  "before": "50f1af500f4258eb73594f752f385b0631f046be8d3fd22805241bc101587f6b"
+ },
+ "ncaa_mbb_schedule_2020.rds": {
+  "after": "4927a81c4dd5c727ca5b6013337a2f738d0aa22b2e8914275be7397cb2f63316",
+  "before": "a7820bf7287117694fc6e6aafe3f798933fbe87d2484592ee4eb941ef943e746"
+ },
+ "ncaa_mbb_schedule_2021.csv.gz": {
+  "after": "fdaf3c8eea1aa5015a2210d02bf3bc173e6ee0348d416d011426eb72cee7a5e8",
+  "before": "49eb0336accf38dd0f5641e310f327659be37c41bd46fd00ffc3b8411d01374a"
+ },
+ "ncaa_mbb_schedule_2021.parquet": {
+  "after": "9533f40d70c8cbf8469f3fcfcd2a7872ec9b4d27a4d400edfc56ddad0ac32fff",
+  "before": "2404f62d840a23374a3418819428053927024ef20162371533f15da4f5dd0955"
+ },
+ "ncaa_mbb_schedule_2021.rds": {
+  "after": "eacb5cadc7940a240b7845b56ca0105c99e231cf00375b4f3bfaf2171dcda434",
+  "before": "462e184f212be24986d90539221c7b88f49dcb63adae797751afa84bca4da4f2"
+ },
+ "ncaa_mbb_schedule_2022.csv.gz": {
+  "after": "6240b0bd2d5a1956f7f7d4d4e4454b3d7b010b6110c44d34efae7e77c113ce1c",
+  "before": "63a22997eb7a7a25be99b2392f9f9e8df8816a49a383adbf07b77b156928853b"
+ },
+ "ncaa_mbb_schedule_2022.parquet": {
+  "after": "bd89f2f4d2c464f24e3114262a42c135e842a574894d33139e468aaf515e4399",
+  "before": "30814569964ac9fc31abbfed1942f29377d9c6566c167c820ff9e355077f68bc"
+ },
+ "ncaa_mbb_schedule_2022.rds": {
+  "after": "0ab70ebe73905ace5a8f430b8686051ecea334fce238081195b497a5783315ad",
+  "before": "c2c6ad152a7e0fd14e2682ae8c1858fb638615be7090af9c918fcc2e73c064be"
+ },
+ "ncaa_mbb_schedule_2023.csv.gz": {
+  "after": "d11f984f64ca06cf7ac16463ba85ff966526f27aca9f491c6389913ad5169fa9",
+  "before": "d0f0b8892f0fea112ca17538fb5d7a505f1fb5de760f69976ce61864b2133a61"
+ },
+ "ncaa_mbb_schedule_2023.parquet": {
+  "after": "47171c32e2325c9178e3bc90f6a5a4b92e5f7b697f7b89bbb8ee2b538132b796",
+  "before": "52a20cff0e88b1773447ba290b87b37b74fcc4c9c88b2eb5d2270e353dfb41b1"
+ },
+ "ncaa_mbb_schedule_2023.rds": {
+  "after": "a340f997f855bdb653d7f0ffc757fbfb5ed3d4b29ca55d950600bddfbd2d4e83",
+  "before": "f20fd3fd404137d2c192606f9c20b04939986d5323a1d186da582276a7d0ae20"
+ },
+ "ncaa_mbb_schedule_2024.csv.gz": {
+  "after": "389e5cec36b9128e935741ecd36ecc275621d01b4376c6057725c59dc6199000",
+  "before": "ecda4f500127fa143736547475724c899e544a2ec45f61eeadcd322eaa3f986a"
+ },
+ "ncaa_mbb_schedule_2024.parquet": {
+  "after": "91e1bbb556b32fef860b490fd4ec1ff37a4d87f95047701f449c3ee93d6f8816",
+  "before": "187479f925d8c95df0ad7cefd3916a4d9455180c5c7eaaa5fd63650ab88c7697"
+ },
+ "ncaa_mbb_schedule_2024.rds": {
+  "after": "d1a034202700a71a9689197ad5f9e705e7aa755f39287cfbf50506d9551a8ac4",
+  "before": "7ff4d8ee02ce12315440bc4ff0b5ec69c81a82c7f681a2cce3f9dccd5c0364c8"
+ },
+ "ncaa_mbb_schedule_2025.csv.gz": {
+  "after": "02aaffc9cacae938c87d400e0d5cb20477918718010c8fa19008e9e15c6dd4ed",
+  "before": "2266b0443016fa70e269b713aa03bc3cbedfff417cdac7ee955dedbfc9747f88"
+ },
+ "ncaa_mbb_schedule_2025.parquet": {
+  "after": "700f0ffbe14e8280b716db8c9a9e4ec924aa0b5b4d0e4b9df59f732c3084061d",
+  "before": "a95e1af6365b87f181e9ad7457f8dbe64f5402e557a93ee713a46e16abbf63db"
+ },
+ "ncaa_mbb_schedule_2025.rds": {
+  "after": "8cbe34ba964d25fe7bf4c0cab66e7494756f9319e327977b1443cef619c60b10",
+  "before": "e77d8b8e0c7f6b6373f6d83337f60e128cffef78df04caf9d5a66ef9edef2bb4"
+ },
+ "ncaa_mbb_schedule_2026.csv.gz": {
+  "after": "817153a5787bfa1ddedb7b193efa0c5c94a039092b2ac7c0510cb59ff0467420",
+  "before": "073d642e4ab63ecacb5fb2cb74653fa64298591478cbb62804bdff83dde5b2f7"
+ },
+ "ncaa_mbb_schedule_2026.parquet": {
+  "after": "3c875ea432248d74566391f7104fa5cce21478f33e5f4a711486b22556d2da9c",
+  "before": "fd6f642006625a56a4b82bde2468745a5a5414d8bd126e183340e33e1286b355"
+ },
+ "ncaa_mbb_schedule_2026.rds": {
+  "after": "5612490778dbba67c8df3bb183721f1adee8d68457879c6d79a5ad78b4e38b0d",
+  "before": "085f02226c8e9b4008a0be54e23145888eca13ffc24a4850ceb5ef6db8a2f1e1"
+ },
+ "ncaa_mbb_schedule_2027.csv.gz": {
+  "after": "2d4d6ebfb69e9abf89c1843b0b7427930dfa500491e8506ab0fe695e8dfe2467",
+  "before": "cd05849c1b572bd6d30bad5fbb595e1b196fbf2ab0c9db73f45ec502980ed4dd"
+ },
+ "ncaa_mbb_schedule_2027.parquet": {
+  "after": "0b46e3363888e94cccac43b21bbd149d02c27056702fdcfd8411b48aad3397f6",
+  "before": "20e47f4584d581af777550bf17d429faf3225cb9d8c9ed8e92194ee97c584de0"
+ },
+ "ncaa_mbb_schedule_2027.rds": {
+  "after": "be5a6905967a46dc14849d2077364ce303af7fa8c6fde29f28136b372f309a80",
+  "before": "f13715b4976263e408de14331c606ed2e18999f9301990ccf8e284a5273238fe"
+ },
  "ncaa_wbb_pbp_2010.csv.gz": {
   "after": "4ec6f3f3f45bebf626cdcf631632aff7f829543603079d3bac5592fefd88245f",
   "before": "7a4eb32659619787fc2bd498400511b0d0698e3073dbdbbe96bd1fe20605bc8b"
@@ -191,6 +695,18 @@
   "after": "703544dd513cb49a249ebbdcff58049ee3afd6188528f23108a06f88dc6e57ef",
   "before": "ae677f95c635b8cdea4a25086c4eacbff9a80b3e17fdf1ab56ea81a5006a27bb"
  },
+ "ncaa_wbb_pbp_2014.csv.gz": {
+  "after": "3670c66c8926801a01199cd69e474c6627b6a77229b268420c8e62162a281ae2",
+  "before": "f913726827ce8f9eba6fd60e0f93ac0c43b4a6bb2c6f6ce52bb8300361aec5fa"
+ },
+ "ncaa_wbb_pbp_2014.parquet": {
+  "after": "8fa1268f40b70a3cf1e7c6ebb8be5f43a95ab65eb4c37dadb5ba4e2db1f0871b",
+  "before": "c67d2b604b8036106f6b826d78bb382910439aec359227ca537b8ecc9051aa18"
+ },
+ "ncaa_wbb_pbp_2014.rds": {
+  "after": "b3ebf35a936e158717e2eeb0fe519417430a9125f36e67f9c6e831697be0e743",
+  "before": "4a0851e8511fe5dd86b49072ad297ab9e1c1460153caf648f6307a30ecbd2668"
+ },
  "ncaa_wbb_pbp_2015.csv.gz": {
   "after": "f63734d2c29dbf9b5354a7640e98a74e6963e745eedf9c0ecc76a710d1a17871",
   "before": "c09900326014f0e955c3d8d8fb78c890aa89cce90930d534458d309f3b22efb7"
@@ -202,6 +718,366 @@
  "ncaa_wbb_pbp_2015.rds": {
   "after": "49c0732631317514b188e70d9cb4cd49dc7082756288ed9dd17f39afa86bdf83",
   "before": "aa1d52e2da5d3615a1ea63072b7c68d1404890aa3254d0080b3a1917a73894be"
+ },
+ "ncaa_wbb_pbp_2016.csv.gz": {
+  "after": "6b403dabcce2a64c95e4c0783a8dfdcb75296343aa1f5ad652af7a406e176525",
+  "before": "4490f396019a9d3bbd98e038d47b2e94e66d0b1e1f78e82763a560ffeff894cd"
+ },
+ "ncaa_wbb_pbp_2016.parquet": {
+  "after": "7e7c8e9a58c3f6edbef06ded922c7b63892da59f1c9a092f5dec119b06028c63",
+  "before": "73cf3d5a051e1684793dca407c81b1326e9440a1de3821003928117d828d6675"
+ },
+ "ncaa_wbb_pbp_2016.rds": {
+  "after": "4c2cb03d1fcd25675e124b18c4d4a5f9e7af3b22f9054e5213ec80c675c55a6c",
+  "before": "54cffc7e0e31292c829f80bde95351744f0b352ad964cff1fdd3d6419513a333"
+ },
+ "ncaa_wbb_pbp_2017.csv.gz": {
+  "after": "0cbd42953ba162ec5b82bd746a2fd547dd1359d3a18ddc4bde38cc2bffc8c27d",
+  "before": "707e96a67100c009025725b8d495c81c8b48f5a62afa0b98823011f89f0e7508"
+ },
+ "ncaa_wbb_pbp_2017.parquet": {
+  "after": "61033016151c13279031828646ae85e733fd2b75928e9e50170e1f27301bbeee",
+  "before": "56e4f157e3111761c2f03de6160af94b1dab88cc51e36cc07db2b167d70ee946"
+ },
+ "ncaa_wbb_pbp_2017.rds": {
+  "after": "f5bf24f55629db3e68d7bc2c4c637e5768e1e3e7b860a7be4263028ab69fb395",
+  "before": "16167bab3f47cb49bcc29886170b55056179849f396fdd858e8e7f8398665ddb"
+ },
+ "ncaa_wbb_pbp_2018.csv.gz": {
+  "after": "f925153385d2d2612a6fe5dc2b156c765f1a1cbbf2abb26a5e5db9861a65e7df",
+  "before": "ad68df256a67ff53813c6fccdaff45bfd689087acc1b4eaaabafd554f1961b29"
+ },
+ "ncaa_wbb_pbp_2018.parquet": {
+  "after": "c4b23a41c88e0c38a9f959b81ee8d280b167c3d0ce10aa0c709b97dbc78e9ecc",
+  "before": "31bf558d9cbf38ae1af1eceb468cfd2336b23072c2a548e5456200cb0edb5479"
+ },
+ "ncaa_wbb_pbp_2018.rds": {
+  "after": "bb2f02b44bb11b6fff7ccd6749228e4c013e6cb140304d4812d36c750e2231a8",
+  "before": "bb27a5e15eecce3408f7a292d5163622f74ed39dc185ccf7840f986fc8466d0e"
+ },
+ "ncaa_wbb_pbp_2019.csv.gz": {
+  "after": "6677b9c9b1561bd0a3aec40a6053fa82872f06a4eb754bffe4e99e4232add40a",
+  "before": "162284eb5a5525bb055d54e84bf55318a3b183e111058258797c93ab287325e4"
+ },
+ "ncaa_wbb_pbp_2019.parquet": {
+  "after": "abd36297088b7605e9455db2dee5930139303e1999118865bfda26c17aa249dc",
+  "before": "44a31ba2975906410e1a8274da1e52c434423e8b02db1e736c0ef5921f8008ed"
+ },
+ "ncaa_wbb_pbp_2019.rds": {
+  "after": "393f25bb642da685aaf5c6410c52c63c282f02622b02233b4e8e27a565c27da8",
+  "before": "e701fc4a2b8428719fbaa608c72a9eda98fa3e2b58abb7aadf59729fb5c4fbe2"
+ },
+ "ncaa_wbb_pbp_2020.csv.gz": {
+  "after": "7a066412d9763b8a325a3dd4b0f152dd2d09ff6892cb03c05d9e16a377d5804e",
+  "before": "e9cfc25deedb4e05f26b813390f2f2ca2e2baaf5888902eeb1f227570a2b934c"
+ },
+ "ncaa_wbb_pbp_2020.parquet": {
+  "after": "9fdfaedd7dc9c0a01f7a6b462f0bd91e5dc45b182da1f553c53c2fd49c0e7ca9",
+  "before": "c7f382e03c4fa7b5f06665d2d6800c3032e1c6cbe0634bff76bdebc900b90c31"
+ },
+ "ncaa_wbb_pbp_2020.rds": {
+  "after": "48f7cbf0a3be89e3f5c099ffdb9e038ed7f91c0fb1d3f419019be01aaa3795a6",
+  "before": "2a43af96001eaf240e5853b3e836326f6f7fce23a5ec8a883312f3b5e505cbe4"
+ },
+ "ncaa_wbb_pbp_2021.csv.gz": {
+  "after": "93fe361b3b5c234b8f8b895e18fa3bca7dbded6c6db5afaf0668535f4b8cb58f",
+  "before": "cadde03e5857c58a4738d66620a22f27ca25aae46365a8b59bcad97bddb77bab"
+ },
+ "ncaa_wbb_pbp_2021.parquet": {
+  "after": "9f78061152b9e8825fb4c32690bc8b250ade9dbda5b6c2517f39335213e861ea",
+  "before": "0229fafef54dd3e4fa09eee200dac1d313264c5116907d6fa82874259573aab6"
+ },
+ "ncaa_wbb_pbp_2021.rds": {
+  "after": "c3d1b7a025887479d8b2f594f73706de89a064706e7f4cb844a1200899ed2580",
+  "before": "a1e590dfc208a8ea2b38a94ff765da54f2838d3d36620fc4bf21d8ae8189a7b7"
+ },
+ "ncaa_wbb_pbp_2022.csv.gz": {
+  "after": "ec5cc3c131ea3773d4c182c0df72355ca4568a55a1eddfe01158c0de3f0f626a",
+  "before": "deaceeb9af3573084e84d05fb70d6ea5e4925a03978b20e2662a4c88cd92edda"
+ },
+ "ncaa_wbb_pbp_2022.parquet": {
+  "after": "2ae3afe8fb135e53bc7d8411ddc716063629b20b4caf834dc069336b206f5bad",
+  "before": "f593f0c69ab5375c78293a0d75048c2528708022dc5f0597d88d331f55b17227"
+ },
+ "ncaa_wbb_pbp_2022.rds": {
+  "after": "236640aae8858bcde23bb63255df7346858bea4810394cc3c5c694ea9e67a01c",
+  "before": "8031ae8afeca06e384ff31511b1528b51e411664fa3da213263d0af6cf699eaf"
+ },
+ "ncaa_wbb_pbp_2023.csv.gz": {
+  "after": "9c750be05a543a62ef42e2db445a8edb38a592e21ef93660ee56810950949e19",
+  "before": "b23bcbb546a186342e3bb6f23960b616e89ec1974db174ba855fa22ef5153d16"
+ },
+ "ncaa_wbb_pbp_2023.parquet": {
+  "after": "f227d54f59c0d1f373d2540206f49e3810987cea90080cf15821dca56447009a",
+  "before": "0f145ccb9715122af36c3209852acdad8abd4e71dddaad317766f2912cb9a430"
+ },
+ "ncaa_wbb_pbp_2023.rds": {
+  "after": "78a7d5e5c3b598daa11f2294a9fd96df77a788f551266f1dc94cf281e6fbfc16",
+  "before": "22c9373e49b51e25341d5e94201dca634f34eaaa6487a16d80145f4422e7916e"
+ },
+ "ncaa_wbb_pbp_2024.csv.gz": {
+  "after": "b66511db2a8631548351c2ce410ccafa5ecab7566285ff6886d2e09cedc42439",
+  "before": "38b1395f556fc8765700ba1f833a94d030722a5c0503dbf5dfcdc6adf825396d"
+ },
+ "ncaa_wbb_pbp_2024.parquet": {
+  "after": "a3cebfb9d749768064afb401db2744a787aa38d3c4c4796fa26823ae673b6dc5",
+  "before": "19c83b7998769810bcb3d7b90cd74868f3205ab468c4cd7b4a81d68dfedcd9e7"
+ },
+ "ncaa_wbb_pbp_2024.rds": {
+  "after": "4f3585d0db2b3c2d5782351c1ef144e04f3bbdb06f53a9114cd6e34d21b918f5",
+  "before": "6e6ad9286bf4df75a667fbd5f0ed8be7b2929935193b178a7a48c0f86f03e957"
+ },
+ "ncaa_wbb_pbp_2025.csv.gz": {
+  "after": "f02726548415a990450288c91ba999f9df3c4a414ded9feb481e22df004ec684",
+  "before": "1388e54d242ad4148f15ea3199b3be480c6c1f63d541ee736479cef60c1441fc"
+ },
+ "ncaa_wbb_pbp_2025.parquet": {
+  "after": "18a76a551ca06bf91a1f6dafead571cfdf0dd7f81b0d8f52e88f66fbe0f36355",
+  "before": "cca570e1a1d8cc00833b30b546a36ba6e422642c07c14da0ebd2c2da20cc07eb"
+ },
+ "ncaa_wbb_pbp_2025.rds": {
+  "after": "3793adac46d0c97cfc0bdcf631737e6bd4c7650998089ccf5850cc44151f5c52",
+  "before": "4230e026c376da64d9f2904601aa331a1ee0b0d47ef4b4a47846b957bd0dbd8b"
+ },
+ "ncaa_wbb_pbp_2026.csv.gz": {
+  "after": "59050b3562c919fc54e04fa2a3c56918a987e8c3394ae80ee9e7954c4b5756c6",
+  "before": "6eb4d4f8c6404547c1a07a96086afd8e69b0bb06283bab13fb4ab50fe5b44168"
+ },
+ "ncaa_wbb_pbp_2026.parquet": {
+  "after": "ea98c1360e73c3dcd414b4a38eb5eef3b22c3c4d777d8a2c39eb370b8e3d647d",
+  "before": "d9e27a06ab0a375728364e1caa36eaad289cc5d25cd1d241c1e8dd6e5c41d23d"
+ },
+ "ncaa_wbb_pbp_2026.rds": {
+  "after": "94c464a6e34ceea504827d82a85f1a27e905979f680eda3aab7d9dbe4f6f70ef",
+  "before": "c3cac7924c75d8ce2a6193cc41cda705d63f3fa3dcb79a7dc6b01df0b135fb78"
+ },
+ "ncaa_wbb_pbp_2027.csv.gz": {
+  "after": "a8aa9479de4a1f89365e759d35d58ff3982c8439f11abccd5cc7afb1ca3c2e0b",
+  "before": "55aed7c7abe6d661f70531792ec4889133271e39207fd421105db24a8aef1a8e"
+ },
+ "ncaa_wbb_pbp_2027.parquet": {
+  "after": "7b8eb19da2f2d4f3507935cbd8f164120271c567ebb1bb9c2860edc5f23488f1",
+  "before": "4bb68db62610da78131c349f55278422098a694d2da2513dbabf2f766babf43a"
+ },
+ "ncaa_wbb_pbp_2027.rds": {
+  "after": "33ad4de46b0cfa7ddefaecc70a5edfa7f53d235d695a6760282ca0725a9110b3",
+  "before": "33bf40767d5742fe181b531088cd182bc472db0f9a372dedad76ff6646665cc7"
+ },
+ "ncaa_wbb_possessions_2010.csv.gz": {
+  "after": "15cabc31cb9d12bbe7e64d5f3317c8da89212435c8948ce98689c6b6ce241df8",
+  "before": "eb064965a29316697447999d76f3f11aeff4e6d8e5763eac5d5dbdde529b623f"
+ },
+ "ncaa_wbb_possessions_2010.parquet": {
+  "after": "c240dfd544b80afef6a772738ae3462ccd84abdd2e40795fe23ff418de787727",
+  "before": "92857dba339aff4b82ae5adc591e9814691552f9e043b90dee67eb09b7b44d90"
+ },
+ "ncaa_wbb_possessions_2010.rds": {
+  "after": "ce4111091d4fa452b57fc3914678feec7f6ecaf3e14fec1c88e38751d64a470b",
+  "before": "55f0588d2ce326bc198167674c493b8007bf3cefec338b20cd30d436bd0ee883"
+ },
+ "ncaa_wbb_possessions_2011.csv.gz": {
+  "after": "75212538822b43269d9dc6878d4c0b6212b941a66d856fdfaed1de9155d96420",
+  "before": "f8915ea4b5ac58ed4fcec32633621761d2ccebaf3fa8de8b784317821c8a24b7"
+ },
+ "ncaa_wbb_possessions_2011.parquet": {
+  "after": "630e089e85d44a37995d55c4f0c56afb89c2eae6d7611ea288a9b59f3b242864",
+  "before": "6701f4291ca79a35451cd40261827726501306aba0b5b781391b2885f92686b0"
+ },
+ "ncaa_wbb_possessions_2011.rds": {
+  "after": "d0b1c53208525e22b59e69fa108c99bebaba3f871c686b23a38649e7d6047bd3",
+  "before": "34ddf1e07a51a62e490e2f19bc334cdcc00207ef03cf083545e24c502350b339"
+ },
+ "ncaa_wbb_possessions_2012.csv.gz": {
+  "after": "68bc83b3f76f491d72490b5831cacbceeb1dd55377e4ff843c42ce4da272a5b8",
+  "before": "72fc69c5124119c407f424f7835bbbc651b58e233bf87fa1344d8762dce45d87"
+ },
+ "ncaa_wbb_possessions_2012.parquet": {
+  "after": "2808de4e4e7b1b05581212759e31100c7845753fd98f160135c58090732a430f",
+  "before": "ad5e7f372a17119b026f5dc53aa4413ac69125f3a7783278644a73f128b3e3e7"
+ },
+ "ncaa_wbb_possessions_2012.rds": {
+  "after": "77ab6a955a4e326506fddf94c8d67071c910052dfa8b2dcc90c2d60698b02a3a",
+  "before": "215569fb3669ae6e0f64faac942b9eba414e1aa8d2be40817e9056752280f954"
+ },
+ "ncaa_wbb_possessions_2013.csv.gz": {
+  "after": "8543ce85299df7535fb367b9ff9b69d56e87678fc141d63886109f030aaa1ebe",
+  "before": "cc5fa7023f7a166c946d71dcba6c800f479da00e1a0a5e434e8f9c61ee61e328"
+ },
+ "ncaa_wbb_possessions_2013.parquet": {
+  "after": "d4faba8789ab408a0baf07d93ad43e26f1150da999a0090d30642fc2d1f91c5a",
+  "before": "9c030cdffe73aa0a351d4af47e271047c6411601a8e55222ae92c4bf83bb7b58"
+ },
+ "ncaa_wbb_possessions_2013.rds": {
+  "after": "e7ad2a324441597b2664fc152f3e8daa5c7e81fdf68cb6980406ff9fddf3b1be",
+  "before": "a41e3755099878955773509ab8d9df7b5fa971e28a69e1c4a23a5c28737cb7d8"
+ },
+ "ncaa_wbb_possessions_2014.csv.gz": {
+  "after": "94a2f1f7faa4f767f99170544ae788727b8e1659bfc38a8c4224c9712702c4c2",
+  "before": "682773652dfa449dcd96078f418c31bfa48f2b16c490585e2cbb7027ea39ea8b"
+ },
+ "ncaa_wbb_possessions_2014.parquet": {
+  "after": "64603fcfdc647c34ea4729f4b874c05841cd17ebd3303f2f92c844554d3e082b",
+  "before": "3fbf4f0e0ab29518a0395b3cbf74fc382a8e051df82d453a392be2caee632b87"
+ },
+ "ncaa_wbb_possessions_2014.rds": {
+  "after": "4c0d5e7fcf63186e39f5d6b8e8268a26eea53a51dc2f27d9b26066e448c09726",
+  "before": "adb2090c64ebdfcf236cd9449d9021cab0e0fefc7ddcf6c4aaba99252a16630c"
+ },
+ "ncaa_wbb_possessions_2015.csv.gz": {
+  "after": "0992a75fb62ea3bd56e8565223bad825862d2f96440421573a971797af9fbabb",
+  "before": "0d08109ffd6ddfe3a421c32c752aed6a14cd343a25c9d22cf8f00a1ba1572ba5"
+ },
+ "ncaa_wbb_possessions_2015.parquet": {
+  "after": "8ae0e88fb1c55c9fcd99ff4770de971cb058186206cdd4263e260fa20ff922fe",
+  "before": "689ef5d46c64974ec3dc628b74928e90180fb095f9fe153bc65eaa4c60607e43"
+ },
+ "ncaa_wbb_possessions_2015.rds": {
+  "after": "92228f6a6578e15bb02f875c70eb2c8453a22d2b543db5779345796815b90080",
+  "before": "29f1b8e8ae1b54c6df3b4dee48dcb313e61bdbd83307c1ef357b3f8e8a339d50"
+ },
+ "ncaa_wbb_possessions_2016.csv.gz": {
+  "after": "13f84022e6d77ad673d8dbda35327d21a072cde20d98504164de3b557c81066e",
+  "before": "abca3e784b5f167902c5abeaac0ddd345d203ad23cd4118af6aade47ffb1add1"
+ },
+ "ncaa_wbb_possessions_2016.parquet": {
+  "after": "5e1d918231b39be10ad2411d257271f172bbf53971fae9943ed7af8cd1ab4e47",
+  "before": "6d70bcb72425273690f6abdf8e2fe4f5fbfdbb236a2a0b76284b61f324b8d41e"
+ },
+ "ncaa_wbb_possessions_2016.rds": {
+  "after": "06cf69f03432d0e7b71c5f88d9656322e1a5ee0f9cde0a576025ccf8b289140c",
+  "before": "10de7e6996b075bc8e5dc9dfb56d5d76c9e6f0911194c1f615e50fb3cb8b40ab"
+ },
+ "ncaa_wbb_possessions_2017.csv.gz": {
+  "after": "a0f6c48dffef735c5e656a5d1a41faf5bc9ba600beea8105f9ecbf32180fbbbd",
+  "before": "4c77c04d1a63ebc04c0ab9bf2abc05b53baf64b17d27b340a6baa7c3f6b0179f"
+ },
+ "ncaa_wbb_possessions_2017.parquet": {
+  "after": "8eab445762543051f762e13b75b702691312e983ee7653c1557a478a9c8b7d27",
+  "before": "0d6a56fd46ab0e4ebb355034d269d15e3ea7712443597bac9f477aeebc3cad77"
+ },
+ "ncaa_wbb_possessions_2017.rds": {
+  "after": "8c872bc2895202ab08e8dd42d78c4da18ce96cbfd67b277912b225881da7fd2a",
+  "before": "3bba7c31200d3c39db89804798075d69a413c4a964d4dde2f7ad9bda740c8ed1"
+ },
+ "ncaa_wbb_possessions_2018.csv.gz": {
+  "after": "6cf3b4a6d3aad8e05ca9da886bea889dcf131d5a1e9945d908d7d7f366002b78",
+  "before": "35334514a52bafd3ec7472290491f6fac249b05cf90cecf45629c786a93e4ce1"
+ },
+ "ncaa_wbb_possessions_2018.parquet": {
+  "after": "718091533a0610531bda7b1964ec952d0eb9caa3d587a26685a42f2ece3803d1",
+  "before": "f1ea47b7da7554692ba581b303a52c7e14683ee4ae8ebff87bccc03a713179a7"
+ },
+ "ncaa_wbb_possessions_2018.rds": {
+  "after": "ec48723b4b3ff9a23edf1dda41d155b5bb2b5e359f67c7b4b03a00dba0d7f07e",
+  "before": "471cfa36c7842f857a23801d44a0bb421ce9286aa1be0cf1b5a8dc711bcb200c"
+ },
+ "ncaa_wbb_possessions_2019.csv.gz": {
+  "after": "05b400499299ec789962d47c483c0ea5f849eff574fb3e7afaa8415b7370b2a3",
+  "before": "f83120f2d652006d2b8ffb6b17b4b17402b5ba54bcef4fe36e605f6b84405d87"
+ },
+ "ncaa_wbb_possessions_2019.parquet": {
+  "after": "d634d8c555963b8c85099df7984e03a5cc3c94dfb423f2c20dce8c1dabdf2e01",
+  "before": "80c3530615050f3ed0f422bbda7c932219c699a79f8f08e32f35650707a7832a"
+ },
+ "ncaa_wbb_possessions_2019.rds": {
+  "after": "8ea1bd9c0181eed6adb83e5381666b9369effb313b342361a97f1abec91cd2e2",
+  "before": "3511e6ea19a2e9b089395b83aea41fccddc60166cf89196e4f63dc284a745a51"
+ },
+ "ncaa_wbb_possessions_2020.csv.gz": {
+  "after": "6835a982afc5f8328bf384f594515685907d9e655c8e05317f90a8640224d7d7",
+  "before": "36704b5675c391f9a48dbea211898dc3295dfdfa5684cce0a5f4485485a9f515"
+ },
+ "ncaa_wbb_possessions_2020.parquet": {
+  "after": "35d85625105ab944e2667fcd1c9fa18e1f02d52ed6b8b1392b3bb67c3926bc5e",
+  "before": "1f065abb395785e975669ac466afb829e3c7e28c484700c90472b0d8ae973d14"
+ },
+ "ncaa_wbb_possessions_2020.rds": {
+  "after": "e3c1046c65acd2b9b5b571e25e5674507fedea5d1acd656ced7de2774d3884c5",
+  "before": "f1e454e08aedc0ceb95e3fa6a1becaf4543464b63fbe03960643ee77c73d44f6"
+ },
+ "ncaa_wbb_possessions_2021.csv.gz": {
+  "after": "ebc52dc7210e3d044676b3a90280cf18e45f5c7c0d69ad27f9fbcb7286eada9b",
+  "before": "3c97563941a510208bcd51e4ef963b9a0daf477b1f9ca269fe8a301189878031"
+ },
+ "ncaa_wbb_possessions_2021.parquet": {
+  "after": "09e02364c9aba4995574442abcb8a8fa7a818e6f151ef2cd0240b605f038b8c1",
+  "before": "91bac8246e885be000cf7e02a06462d3e40c63fb11ad863164eae3f8b7968641"
+ },
+ "ncaa_wbb_possessions_2021.rds": {
+  "after": "f9a555ee244ad135d40bb72498351ad620dccd1d3590d25ed4fda8534f5a014f",
+  "before": "5b474176a77bd050b4acdcd2d20cc254f7f9789b35e3dfce9a46bb77ef0f6383"
+ },
+ "ncaa_wbb_possessions_2022.csv.gz": {
+  "after": "cd2b18e21569bb884f428fb54a1dbd7dfc541227cb99fc9f927f47f575f9abbc",
+  "before": "918b6820c121e920b005619f174885f8dcee1208364a83ea33d4b5a8ca747de4"
+ },
+ "ncaa_wbb_possessions_2022.parquet": {
+  "after": "b34cd996a62bf6577f2106d74e105220ccfe09d8da2c53cbb69bc0319ea93bb8",
+  "before": "12aaaf36b9b8e0d0ca00d70dd05172e0de7e21bcf329a2f7f735974c192abd63"
+ },
+ "ncaa_wbb_possessions_2022.rds": {
+  "after": "dc7f01f31a67fac556b7223ff17697fc9f840b024cb2dd0613d066721ce9c976",
+  "before": "2a8728ad8ccbc16c7e538d872943382a16e7a451949a87ad8fa1b0038343cc9f"
+ },
+ "ncaa_wbb_possessions_2023.csv.gz": {
+  "after": "d86f6957823c75a10852c5dbe05855717990180969ce920ef48995c93ad8e6b3",
+  "before": "2a5354da7d8facb617b57646d93c868999ba7903fb3dcd676e74be6e7fa409d2"
+ },
+ "ncaa_wbb_possessions_2023.parquet": {
+  "after": "a0395ef05c95f20d11e6ec4d9790ed58792f1198616761e373fe959c128ca68c",
+  "before": "ee35ed8a27777d10a2a50cec8236ce21aa3cf0d66b923c74baf3e60d4ff0ffe8"
+ },
+ "ncaa_wbb_possessions_2023.rds": {
+  "after": "0edce8c6d22592ace27dc1eafeef91a9f64753e46df241370864af9ac665d950",
+  "before": "dcbe686dcb6e5cd5087aac4cb12dd5a579de1e268ee0a3631e03068f9d4118ec"
+ },
+ "ncaa_wbb_possessions_2024.csv.gz": {
+  "after": "407e36fb3408a899bdeb8a4609e6d00303eedae7927f5ee1fd13d3586ca82406",
+  "before": "10c931f124bf5624eaa2ecd57b89f92d3ffc7698a16596e480b29d428801f8aa"
+ },
+ "ncaa_wbb_possessions_2024.parquet": {
+  "after": "044f1ae84c9ab1bb22f6e62612ab9b3a930612daf2c3d47dabdfcd558e52eac4",
+  "before": "76a4aee2730d76181c83ca2741aeb7e4f0c923ee8df29eeb036dc78684eda9f6"
+ },
+ "ncaa_wbb_possessions_2024.rds": {
+  "after": "894bcd1ddc60c66d66453f1cdbe5440990008e0e8ddb19309905478b52f20173",
+  "before": "6da6915083540bda3c02be00cbf5d2ac7394d377e4204fdb007d412e17461066"
+ },
+ "ncaa_wbb_possessions_2025.csv.gz": {
+  "after": "5113ae0ee0e527331cb3a479576813c3265d350a3d27a0b85d09a6c75da1828e",
+  "before": "17378c096403eafbd489cf6e665eef7cd39ec2893b2afb771c5a722d677c3010"
+ },
+ "ncaa_wbb_possessions_2025.parquet": {
+  "after": "70e57eaf73dfeccf247f53d0444eeb134f16119a609a268f5bf2f02f8b21f9a6",
+  "before": "3778d260b495633cd77d433220caf8a5215ac62e9a554cf24b81aa4fdf429866"
+ },
+ "ncaa_wbb_possessions_2025.rds": {
+  "after": "f2d3acfb7b275f0670c97d6b22b3aafc43321144570dfee5b7376304be240696",
+  "before": "6796fd1186bf341569ec4707836e2fac68ff013ab6e20564d5fb0ab1d486a112"
+ },
+ "ncaa_wbb_possessions_2026.csv.gz": {
+  "after": "f1445c1741413caab5d65594e8b9af76bc5220c8babd219b93c8cd83df65b1b7",
+  "before": "81dc7e0460cc90ddc87689db33cf91ff1c0da500b198836b35117bed288d68ce"
+ },
+ "ncaa_wbb_possessions_2026.parquet": {
+  "after": "93197e187673317c3f109749c803f1cec71243db273fb14dcefb7530e2748b5b",
+  "before": "1ffbb634543c5b8c600270e14ac40ab2af96adb338ef0289eed502bd5a644391"
+ },
+ "ncaa_wbb_possessions_2026.rds": {
+  "after": "ce9fd1f70b5e96af3f5e66eda72f6fe44053b3d230c59dc5aff3311558ddbc2b",
+  "before": "95c7f5394f7cbfe59d25a88af1cd91061e80dff351e8d4bd40e59d4d70b5c640"
+ },
+ "ncaa_wbb_possessions_2027.csv.gz": {
+  "after": "b48e69e3950c24de2606e35e1bd0218e9b318e66b7ec8f71b05505453e84ea01",
+  "before": "fca6f39352fb22e09e1ad38d9aec16e360d5adb41c7ed10f20ac7efe35f399a1"
+ },
+ "ncaa_wbb_possessions_2027.parquet": {
+  "after": "3cb498f3579c38af30549c05934d959785d65ac1bc4c57fb517fc90b9a9dfbeb",
+  "before": "ea3114248fdda4628ca2af23ee73e78e80a7cf94b9bc70723ff6afa75bc8a028"
+ },
+ "ncaa_wbb_possessions_2027.rds": {
+  "after": "8194036a061f9402b34e31eb48550d7c3228e7b3e61c280d6d9307253dd29496",
+  "before": "8d1a09025beb26fabf7c8f48c57f6b6fbd5b48490a5740fe56c5a413077c210d"
  },
  "ncaa_wbb_schedule_2010.csv.gz": {
   "after": "7b10a49b30c999f6ab83e44fff843d441d758fa5ed5b809ee638277c0c852207",
@@ -251,6 +1127,18 @@
   "after": "76dedc74b628517da5583cdd4831b3929835dd05b8990f676913a153f680efba",
   "before": "39629e5522ad14ec4a5d21d16c8e7cb9cf05e4f859bda18a7b796fd2e6c81e09"
  },
+ "ncaa_wbb_schedule_2014.csv.gz": {
+  "after": "1599660362fb9292c0ee6b98a0f6cdbb83ac404d1a138c368ca2fb41c88da6a5",
+  "before": "182468b7633139174e9b199f33587d002ff065f0860c688e21606e0c196c8202"
+ },
+ "ncaa_wbb_schedule_2014.parquet": {
+  "after": "8ede4e7ce51eb00756ccfddeb96414c2c7bb71726567ed2ede892b3beffbb161",
+  "before": "31f29539df1a4e85e201e77826689c30d46a86f751c4e4d8c175cb90f0d25f08"
+ },
+ "ncaa_wbb_schedule_2014.rds": {
+  "after": "a82691164665ff53a7a182ee5da8fe0a241324d717ff1eee5579ea40b8460b2a",
+  "before": "e7cc0f6413f4a962482e52b16d6e76a6c307a3f909376a8fc2439e65e037e12f"
+ },
  "ncaa_wbb_schedule_2015.csv.gz": {
   "after": "045fe972bfb92af01cc0a9bb6f279fecbd34095863127e4576508d501ffa44d8",
   "before": "84836d8a25efe70a107b53dce9ebb632b62e3fb6fb708129de3982267172710d"
@@ -262,5 +1150,149 @@
  "ncaa_wbb_schedule_2015.rds": {
   "after": "a6160b5052653b5fee4e4a07a6eaa21c69eb898439d8179944628f5cec146f39",
   "before": "c99b1fe59647085c4abc819168c2a9fc882b41554d1845d40734a51b78192f8a"
+ },
+ "ncaa_wbb_schedule_2016.csv.gz": {
+  "after": "ea26aab830300a2da204efa0d8e847d9e15b110b0e311f53ffb7299d80a7d862",
+  "before": "bfdca6541588f8b75b6177c2625bce851e1726659afabfa9f8a0accd49f207d4"
+ },
+ "ncaa_wbb_schedule_2016.parquet": {
+  "after": "387a83c846fe8df5af0e6d79dc093de00cc9f6449223e44bf0a47d97fd83e54b",
+  "before": "9050b6a306f20c31d651e4ff5acd6d0024284fc13875d155faa71f0ae92c30d5"
+ },
+ "ncaa_wbb_schedule_2016.rds": {
+  "after": "d2a44595e238a854bd9d52e188a725737cd555d64babad92f45855ca8db66ae5",
+  "before": "6ff5a8505b13001cd53fb7f35452d4c835993427a6964ccac1917f7efcb11f90"
+ },
+ "ncaa_wbb_schedule_2017.csv.gz": {
+  "after": "80b3f27d292eb6521b91e85c627b0a032756531582da509decd126a2052705a9",
+  "before": "2eeddba59a0dfaa523865400aeeed705d8d97cecc0010fa2a59a1f5ecac3df1a"
+ },
+ "ncaa_wbb_schedule_2017.parquet": {
+  "after": "8131271fb9c8fab7736ace24b136bb0e4e425a601b8692dd0336bcff789d982c",
+  "before": "6fb3bb1e24f1a2396c3faf475bb448e039d59e99ccc254ededf9d2ab46be3242"
+ },
+ "ncaa_wbb_schedule_2017.rds": {
+  "after": "50fdc8098a0287bfdc252c00c0c1b01ee76b90f824aebe81bcb2026b59ffd870",
+  "before": "699f0d6afe616a098c3ebc060076ed63104b94598274f63e2e8faf9f254e8c8b"
+ },
+ "ncaa_wbb_schedule_2018.csv.gz": {
+  "after": "76d8a0351cecc4c9ff5c97c70b0485580ab1213aec77babed977ff21b08894cb",
+  "before": "a8bbdf3a5214a05d1ede8ea4b06e956767573a8a12e40dd05fddb64f2715b564"
+ },
+ "ncaa_wbb_schedule_2018.parquet": {
+  "after": "27e78cb4c6f17647ec3de7cb4cd7fe14069fdd5b4f4ffcf1aa60859c2a4681d2",
+  "before": "3dabd842ca8203743e609b0c8ace6d1759d880ebe422413352e866c073f5c10e"
+ },
+ "ncaa_wbb_schedule_2018.rds": {
+  "after": "3d3bbae8f91559b619c63ac62ad2ae353a542080236af25e89cb4610e8684a2e",
+  "before": "80a6edaf738228375dbbdf05a94f9abf17b6d7282467a25cb382360915ced053"
+ },
+ "ncaa_wbb_schedule_2019.csv.gz": {
+  "after": "b46923016badde7437962faa935ea8d8e1d5caba2f87a193b944ab4035cb35ec",
+  "before": "e2df1c3388973c274010ee2da8be535f9653c01a8d3f8827534d8d981c3873aa"
+ },
+ "ncaa_wbb_schedule_2019.parquet": {
+  "after": "b443b22d358395e8413eb7a351a50e7721084728d57df32c8ba1d96afc47c317",
+  "before": "05feee4877b149848d49fb22302a2167bd940da43872837d5cc1dae2e54de3c3"
+ },
+ "ncaa_wbb_schedule_2019.rds": {
+  "after": "ead4c4c356f4f62fe156343319d12047eb24185685d526d81a77a9fce686c4f6",
+  "before": "2247cf92ca13813de8bc295be696cd84629fd29943f8752c5b905be87cfb1568"
+ },
+ "ncaa_wbb_schedule_2020.csv.gz": {
+  "after": "b8bc0a43c571909faf8b07a8ac0e364274200ddc448938fae0635b82c33159cc",
+  "before": "c223c4c57e835e916605b2cba86ec37a0a7e95c5bcaf7020032451529383acae"
+ },
+ "ncaa_wbb_schedule_2020.parquet": {
+  "after": "89344375ba8343cc201183dd55f1ad3705fe2523a15898afad157a5cac14df84",
+  "before": "82ce4ac5ce46c08c93d09983e9bd9afd73df38e992ed59744629623a236da3c1"
+ },
+ "ncaa_wbb_schedule_2020.rds": {
+  "after": "549de50cf8a29fe026f7433c3f4b2b874949d8dcce7a5ada966f7fdebc0aa66c",
+  "before": "97a9be675ac5023941529ff98acae5e916bcdac9cb4d43e04115579aa5b0f04c"
+ },
+ "ncaa_wbb_schedule_2021.csv.gz": {
+  "after": "5ad4307eb64987e20e17cc835d1eec8fd7b1366504199fc0bd994b78b9e2e19d",
+  "before": "cb2d25695e2377db08e4afeff7887bada383a300764cd455fad1101fbad0c1f2"
+ },
+ "ncaa_wbb_schedule_2021.parquet": {
+  "after": "a744b197d4719fc25112636a6f04da54fbe7b88d9aa415aaabb215bb71c88e79",
+  "before": "4738e4a7be7cc369ce1ecc3ef51a68e371fc65e99f81a2a8b4d0d6a5d24b2e9f"
+ },
+ "ncaa_wbb_schedule_2021.rds": {
+  "after": "d2168b788202279121ccdb76ad8de4fb5da1acdb02642c37ed7ffa606512dd6b",
+  "before": "2dd12ac4c670b4a3e87d3d2f26c98cdbaece0210386084b1bc91e245e5886580"
+ },
+ "ncaa_wbb_schedule_2022.csv.gz": {
+  "after": "955d462ff1852806f0c9807c9458edfcd22821e0e9d5e4c17546282a1747e96a",
+  "before": "a0b1a15078e380c00533621edd67e7042ffa33744de3ae8b80d12ebb40124066"
+ },
+ "ncaa_wbb_schedule_2022.parquet": {
+  "after": "a3a80c0ff2a4456c7a8f71e1ea55bb0160c9dbc323a6e3994de9e7a18c496042",
+  "before": "b87be9d0181aa7417ccf40dd0260a410a53eef9ac78f08a90e52110c64e795f0"
+ },
+ "ncaa_wbb_schedule_2022.rds": {
+  "after": "e7c0bcfe2c3369ce7efd0b703386db52141f975e2ae58acb26404cea6843bae9",
+  "before": "c03a8b3d2d39fe92c8d5f863d82355f4dbee7e925495c72a26981035a446f49e"
+ },
+ "ncaa_wbb_schedule_2023.csv.gz": {
+  "after": "59b65d073e7aef23259c35835be6dca4e7e0c38ea57e37f37f8e0ad365d13919",
+  "before": "5abd8a4d0417222ec196ee7223d17024963da29776fa04bf07a44662ad9d6349"
+ },
+ "ncaa_wbb_schedule_2023.parquet": {
+  "after": "1cb2802cfffdf77db0b1770bf2b9cacd7f1ece6265d3b029d761f303bc43f90c",
+  "before": "71ba1f1f2428f389fb28f8d7bba41079d4a57c21b01b0a10180a917b0d31196e"
+ },
+ "ncaa_wbb_schedule_2023.rds": {
+  "after": "56200e6578a6a80fc93442e34e88e82a8cf7d2f580b0fa8a4e08846e5a9a5a1c",
+  "before": "6734b46494862e81738e94acd3a37959adfa75c9f044038465e037601ac26c19"
+ },
+ "ncaa_wbb_schedule_2024.csv.gz": {
+  "after": "a73bf602036cbe9471a3b7ec59d92168a80929aea139e6519340a6f376a5228c",
+  "before": "ad9d9b2610b99293f8d8cf5e02d0cda23e22f93773409480e3573f449e760568"
+ },
+ "ncaa_wbb_schedule_2024.parquet": {
+  "after": "38526a174adad6e6758c0048518eda8b669771107bbf49993c41ab65f4e32d98",
+  "before": "6ed2f8e788d5f26702c53983f02e3e020f74a330b67187937640dd98d5340be9"
+ },
+ "ncaa_wbb_schedule_2024.rds": {
+  "after": "c0704430f7c5293a2dda426e2de4113e02b90a664a91b374199462dbdd6f2074",
+  "before": "2148f96aeddd1c8bdc0ff77c0b5c19978a988f46ecac4caa864b289e41220162"
+ },
+ "ncaa_wbb_schedule_2025.csv.gz": {
+  "after": "d337df86a0f9bd29504fd2cfb9705dcac5c6bfb9d9ad966e46197115ae345d62",
+  "before": "4b5e9a23c1358929de5d14f13bb41b5b02f6513cd178f8d170cbbe9ab35b4234"
+ },
+ "ncaa_wbb_schedule_2025.parquet": {
+  "after": "5f9af385e751ab7636cdad36a018c628d5bfe1ad15aa7c4b9951d520a01cc876",
+  "before": "504698a6c9b44295ad10d8a6f8305b1d7eea162cb709a6a265e35eb027b65a5b"
+ },
+ "ncaa_wbb_schedule_2025.rds": {
+  "after": "aace99935972513c7c9e81e13299e1de47915133c854cbfab7adf8af4758c259",
+  "before": "94b1e0c1f73e438fb1010ec12e35b1635d1accfe68a0212d27d9ff70b94fa67e"
+ },
+ "ncaa_wbb_schedule_2026.csv.gz": {
+  "after": "d8ae8167b12a1bb691841ae05fd529b273f51da54c698d01538bb9eab1a6e477",
+  "before": "d703c21d0ed8bb73ca5215004aec51db661617fa6b4ab0d1c905e500335b1b67"
+ },
+ "ncaa_wbb_schedule_2026.parquet": {
+  "after": "cac27747918ee045f3cf46a2fd8cde39dc0174e809c4b35161eead3270276290",
+  "before": "aa2e09e866e5e2c58e2ca6a3b872ebd5eacddf6204e54bdd55a7ddbbbf8edc9e"
+ },
+ "ncaa_wbb_schedule_2026.rds": {
+  "after": "f26e17065e552b75bf5a313b66ee3e08757289a712fe49bcf4b9c1fb2101d370",
+  "before": "5f64374308f69fdb3ed25b8236f1f0a1ebc60877e17b3ec08f85e03ebc0cf48f"
+ },
+ "ncaa_wbb_schedule_2027.csv.gz": {
+  "after": "6dada0acb7e1ac1fd6fa061b16ec6a4d41104c9f79c4914d9f2b4dc16fa30eef",
+  "before": "b0547cadf0c819174adf94e4a16385c097cb2fb1ec2d27387bf9606bf8252a46"
+ },
+ "ncaa_wbb_schedule_2027.parquet": {
+  "after": "d48849572f6b131e5476938f636daad8ee31c0172d88f643bf9898abdb4ba6d9",
+  "before": "dbdc0ca75c5644f404d5f07fe352515d80d5adf11bc04547ce8cb3bcf3e1712d"
+ },
+ "ncaa_wbb_schedule_2027.rds": {
+  "after": "766e28d76adc5b16b79e0ab6292a1dd198dd726557fa4243007e0baf64e0d524",
+  "before": "6b2de0c7ab20232f9c6011f66e7e11c03986a6e7a2552b1a7d360f21b8e113a2"
  }
 }
