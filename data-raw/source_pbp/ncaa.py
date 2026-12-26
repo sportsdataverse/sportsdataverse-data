@@ -29,7 +29,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from ncaa_check import differences, second_reading
-from ncaa_pages import BASEBALL, BASKETBALL, COLUMNS, FOOTBALL, Layout, is_play, rows
+from ncaa_pages import BASEBALL, BASKETBALL, COLUMNS, FOOTBALL, Layout, is_play, missing_periods, rows
 from refresh import REPO, Refused, asset_sha, download, fingerprint, gh_api, run, sha256
 
 GAMES_PER_CHUNK = 200
@@ -53,12 +53,13 @@ def head(repo):
 
 
 def list_commit(repo, commit, work):
-    """The files of one commit as {path: git blob hash}. File contents are not fetched."""
+    """(the files of one commit as {path: git blob hash}, the commit's date). File contents are not fetched."""
     clone = f"{work}/clone"
     run("git", "init", "-q", clone)
     run("git", "-C", clone, "fetch", "-q", "--depth=1", "--filter=blob:none", f"https://github.com/sportsdataverse/{repo}", commit)
     listing = run("git", "-C", clone, "ls-tree", "-r", "-z", commit).decode().split("\0")
-    return {line.split("\t", 1)[1]: line.split()[2] for line in listing if line}
+    day = run("git", "-C", clone, "show", "-s", "--format=%cs", commit).decode().strip()
+    return {line.split("\t", 1)[1]: line.split()[2] for line in listing if line}, day
 
 
 def seasons_in(source, tree):
@@ -98,14 +99,15 @@ def read_page(path):
 
 
 def read_game(job):
-    """(game, whether a page was saved, its rows). A game whose tables hold no plays gives no rows."""
+    """(game, whether a page was saved, its rows, periods the page lacks). A game whose tables hold no plays gives no rows."""
     sport, path = job
     page = read_page(path)
     try:
         found = list(rows(sport, page)) if page else []
+        lacks = missing_periods(sport, page) if page else 0
     except Layout as e:
         raise Layout(f"game {contest(path)}: {e}") from None
-    return contest(path), page is not None, found if any(map(is_play, found)) else []
+    return contest(path), page is not None, found if any(map(is_play, found)) else [], lacks
 
 
 def check_game(job):
@@ -123,13 +125,15 @@ def write_season(sport, paths, out, pool):
     """Write the season to `out` and return its counts."""
     names = ("source_game_id", *COLUMNS[sport])
     schema = pa.schema([(n, pa.string()) for n in names])
-    no_plays, no_page, total, plays = [], [], 0, 0
+    no_plays, no_page, short, total, plays = [], [], [], 0, 0
     with pq.ParquetWriter(out, schema, compression="zstd", compression_level=9) as writer:
         for start in range(0, len(paths), GAMES_PER_CHUNK):
             chunk = {n: [] for n in names}
-            for game, saved, found in pool.map(read_game, [(sport, p) for p in paths[start : start + GAMES_PER_CHUNK]], chunksize=10):
+            for game, saved, found, lacks in pool.map(read_game, [(sport, p) for p in paths[start : start + GAMES_PER_CHUNK]], chunksize=10):
                 if not found:
                     (no_plays if saved else no_page).append(game)
+                elif lacks:
+                    short.append(game)
                 for row in found:
                     if unknown := row.keys() - chunk.keys():
                         raise ValueError(f"game {game}: unknown columns {unknown}")
@@ -140,7 +144,14 @@ def write_season(sport, paths, out, pool):
             if chunk["source_game_id"]:
                 writer.write_table(pa.table(chunk, schema=schema), row_group_size=len(chunk["source_game_id"]))
                 total += len(chunk["source_game_id"])
-    return {"games": len(paths), "games_without_plays": no_plays, "games_without_page": no_page, "rows": total, "plays": plays}
+    return {
+        "games": len(paths),
+        "games_without_plays": no_plays,
+        "games_without_page": no_page,
+        "games_missing_periods": short,
+        "rows": total,
+        "plays": plays,
+    }
 
 
 def check_season(sport, paths, path, pool):
@@ -165,7 +176,7 @@ def check_season(sport, paths, path, pool):
 def build(source, season, commit, work, out, workers=None):
     """Build and check one season. Returns its manifest record, also written beside the file."""
     _, repo, sport, *_ = SOURCES[source]
-    tree = list_commit(repo, commit, work)
+    tree, day = list_commit(repo, commit, work)
     files, others = seasons_in(source, tree).get(season), 0
     if not files:
         raise RuntimeError(f"no {season} games in {repo}")
@@ -199,6 +210,7 @@ def build(source, season, commit, work, out, workers=None):
         "bytes": os.path.getsize(path),
         "sha256": sha256(path),
         "commit": commit,
+        "commit_date": day,
         "source_files_sha256": fingerprint(files, tree),
     }
     pathlib.Path(f"{out}/{season}.json").write_text(json.dumps(record))
@@ -223,22 +235,24 @@ def second_reader(path, sport, counts):
 # --- publish -----------------------------------------------------------------------------------------------------
 
 
-def release_notes(source, files, today):
+def release_notes(source, files):
     _, _, sport, _, league, shift = SOURCES[source]
+    day = datetime.date.fromisoformat(files[0]["commit_date"]).strftime("%B %-d, %Y")
     empty = sum(len(f["games_without_plays"]) + len(f["games_without_page"]) for f in files)
+    short = sum(len(f["games_missing_periods"]) for f in files)
     lines = [
         f"Play-by-play for {league} as stats.ncaa.org prints it, one parquet file per season, one row per row of the page, in the page's order.",
         "",
         f"- Seasons {files[0]['season']} to {files[-1]['season']}, named by the year the season {'starts' if shift else 'ends'}.",
         f"- {sum(f['plays'] for f in files):,} plays from {sum(f['games'] for f in files) - empty:,} games.",
-        f"- Built on {today} from pages saved up to then, and not refreshed. A season still being played is there only up to that day.",
+        f"- Built from the pages saved by {day}, and not refreshed. A season still being played is there only up to that day.",
         "- Every value is the page's own text. Nothing is parsed, repaired, reordered or modeled. For cleaned play-by-play, use the `ncaa_*_pbp` releases.",
         "- One column is added: `source_game_id`, the site's contest id.",
     ]
     if sport == FOOTBALL:
         lines.append(
             "- `period` is the quarter's heading, `situation` the bold line above a play and `text` the play."
-            " The drive's own header is repeated on each play as `drive.*`."
+            " The drive's own header is repeated on each play as `drive.*`. Every overtime of a game is under the one heading `1st OT`."
         )
     else:
         lines += [
@@ -255,6 +269,7 @@ def release_notes(source, files, today):
         lines.append("- From 2013 to 2016 most of the site's pages have a score line and no plays.")
     lines += [
         f"- `manifest.json` lists the source commit, sha256, game and play counts, and the games without plays ({empty:,} in these seasons).",
+        *([f"- Games whose page has fewer periods of plays than its score table shows: {short:,}, also listed in the manifest."] if short else []),
         "",
         "The provider's own terms apply to this data. The CC BY 4.0 license here covers only SportsDataverse's compilation work,"
         " not the provider's content.",
@@ -285,17 +300,20 @@ def built_files(source, folder, expected=None):
     return records
 
 
-def find_release(tag):
-    """The release with this tag, drafts included, or None."""
-    page = 1
+def find_draft(tag):
+    """The unfinished draft release with this tag, or None. Refuses a tag that is already public."""
+    found, page = [], 1
     while True:
         batch = json.loads(gh_api(f"repos/{REPO}/releases?per_page=100&page={page}"))
-        for release in batch:
-            if release["tag_name"] == tag:
-                return release
+        found += [r for r in batch if r["tag_name"] == tag]
         if len(batch) < 100:
-            return None
+            break
         page += 1
+    if any(not r["draft"] for r in found):
+        raise Refused(f"{tag} is already published")
+    if len(found) > 1:
+        raise Refused(f"{tag} has {len(found)} drafts")
+    return found[0] if found else None
 
 
 def uploaded(release):
@@ -320,49 +338,31 @@ def publish(source, folder, work, really, expected=None):
     pathlib.Path(f"{work}/manifest.json").write_text(json.dumps(manifest, indent=1))
     pathlib.Path(f"{work}/timestamp.json").write_text(json.dumps({"last_updated": now.strftime("%Y-%m-%d %H:%M:%S %Z")}) + "\n")
     notes = f"{work}/notes.md"
-    pathlib.Path(notes).write_text(release_notes(source, manifest["files"], now.strftime("%B %-d, %Y")))
+    pathlib.Path(notes).write_text(release_notes(source, manifest["files"]))
     files = [f"{folder}/{r['file']}" for r in records] + [f"{work}/manifest.json", f"{work}/timestamp.json"]
     size = sum(map(os.path.getsize, files)) / 1e6
     summary = (
         f"{source}: {len(records)} seasons, {sum(r['games'] for r in records):,} games, {sum(r['plays'] for r in records):,} plays, {size:.0f} MB"
     )
 
-    release = find_release(tag)
-    if release and not release["draft"]:
-        raise Refused(f"{tag} is already published")
+    draft = find_draft(tag)
     if not really:
         return f"{summary} [checked, nothing uploaded]"
-    if not release:
-        title = f"Source play-by-play: {league} (stats.ncaa.org)"
-        run(
-            "gh",
-            "release",
-            "create",
-            tag,
-            "-R",
-            REPO,
-            "--draft",
-            "--latest=false",
-            "--target",
-            "main",
-            "--title",
-            title,
-            "--notes-file",
-            notes,
-            tries=1,
-        )
-        release = find_release(tag)
-    have = uploaded(release)
+    about = ["-f", f"name=Source play-by-play: {league} (stats.ncaa.org)", "-F", f"body=@{notes}", "-f", "make_latest=false"]
+    releases = f"repos/{REPO}/releases"
+    if not draft:
+        draft = json.loads(run("gh", "api", releases, "-f", f"tag_name={tag}", "-f", "target_commitish=main", "-F", "draft=true", *about, tries=1))
+    have = uploaded(draft)
     # one call per file: a call with many files can drop one without an error. A stopped run continues where it was.
     for path in files:
         if have.get(os.path.basename(path)) != sha256(path):
             run("gh", "release", "upload", tag, path, "-R", REPO, "--clobber")
     want = {os.path.basename(p): sha256(p) for p in files}
-    if uploaded(release) != want:
+    if uploaded(draft) != want:
         raise RuntimeError(f"{tag}: the draft does not hold exactly the built files, so it stays a draft")
-    gh_api(f"repos/{REPO}/releases/{release['id']}", "-X", "PATCH", "-F", "draft=false", "-f", "make_latest=false")
-    release = find_release(tag)
-    if not release or release["draft"] or uploaded(release) != want:
+    # the title and notes go again: a draft left by a stopped run may describe other files
+    release = json.loads(gh_api(f"{releases}/{draft['id']}", "-X", "PATCH", "-F", "draft=false", *about))
+    if release["draft"] or release["tag_name"] != tag or uploaded(release) != want:
         raise RuntimeError(f"{tag}: the published release does not hold the built files")
     return f"{summary} [published]"
 
@@ -377,7 +377,9 @@ def plan(sources, seasons):
         repo = SOURCES[source][1]
         commit = head(repo)
         with tempfile.TemporaryDirectory() as work:
-            found = sorted(seasons_in(source, list_commit(repo, commit, work)))
+            found = sorted(seasons_in(source, list_commit(repo, commit, work)[0]))
+        if missing := set(seasons) - set(found):
+            raise RuntimeError(f"{repo} has no {sorted(missing)}")
         jobs += [{"source": source, "season": s, "commit": commit} for s in found if not seasons or s in seasons]
     return jobs
 
@@ -410,11 +412,11 @@ def main():
             out.mkdir(parents=True, exist_ok=True)
             r = build(a.source, a.season, a.commit or head(SOURCES[a.source][1]), work, str(out), a.workers)
             empty = len(r["games_without_plays"]) + len(r["games_without_page"])
-            result = f"{a.source} {a.season}: {r['games']:,} games ({empty:,} without plays), {r['plays']:,} plays, {r['bytes'] / 1e6:.1f} MB, no differences"
+            result = f"{a.source} {a.season}: {r['games']:,} games ({empty:,} without plays, {len(r['games_missing_periods'])} missing a period), {r['plays']:,} plays, {r['bytes'] / 1e6:.1f} MB, no differences"
         else:
             repo = SOURCES[a.source][1]
             commit = built_files(a.source, a.built)[0]["commit"]
-            expected = seasons_in(a.source, list_commit(repo, commit, work))
+            expected = seasons_in(a.source, list_commit(repo, commit, work)[0])
             result = publish(a.source, a.built, work, a.publish, expected)
     print(result)
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):

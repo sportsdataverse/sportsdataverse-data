@@ -2,7 +2,10 @@
 
 Every cell keeps the page's own text. Only the spaces around it are trimmed; nothing is parsed out of it or
 corrected. Markup outside the shapes below raises `Layout`, so a changed page stops a build instead of losing plays.
+The page must also be whole and hold no table the reader doesn't know.
 """
+
+import re
 
 from lxml import html
 
@@ -32,12 +35,42 @@ def bold(element):
     return "".join(b.text_content() for b in element.iter("b")).strip() or None
 
 
+def only_elements(*parents):
+    """Raise when text sits directly in one of these elements, between the parts that are read."""
+    for parent in parents:
+        for found in (parent.text, *(child.tail for child in parent)):
+            if found and found.strip():
+                raise Layout(f"text outside the known cells: {found.strip()!r:.80}")
+
+
+def whole_page(page):
+    """The parsed page. One that is cut short, is something else (an error page), or has an unknown table raises."""
+    if not page.rstrip().endswith("</html>"):
+        raise Layout("the page is cut short")
+    root = html.fromstring(page)
+    if len(others := root.xpath('//table[not(@class="table")]')) != 3:
+        raise Layout(f"{len(others)} tables beside the plays")
+    return root
+
+
+def missing_periods(sport, page):
+    """How many periods have a score at the top of the page but no play section below: a gap on the site itself."""
+    root = whole_page(page)
+    names, *teams = root.xpath('//table[@style="border-collapse: collapse"]/tr')[:3] or [[]]
+    scored = sum(
+        bool(re.fullmatch(r"\d+(OT)?", text(name) or "")) and any(i < len(team) and text(team[i]) for team in teams) for i, name in enumerate(names)
+    )
+    if sport == FOOTBALL:  # every overtime of a game is printed under one `1st OT` heading
+        return max(min(scored, 5) - len(root.xpath('//div[@class="drives"]')), 0)
+    return max(scored - len(root.xpath('//table[@class="table"]')), 0)
+
+
 def tables(page, timed):
     """Basketball (`timed`) and baseball: one table per period or inning."""
-    root = html.fromstring(page)
+    root = whole_page(page)
     cards = root.xpath('//div[@class="card table-responsive"]')
     if len(cards) != len(root.xpath('//table[@class="table"]')):
-        raise Layout("a play table is outside the known cards")
+        raise Layout("play tables and their cards don't match")
     for card in cards:
         titles = card.xpath('./div[@class="card-header"]')
         found = card.xpath('./div[@class="card-body"]/table[@class="table"]')
@@ -46,6 +79,7 @@ def tables(page, timed):
         head, *parts = found[0]
         if head.tag != "thead" or any(p.tag not in ("tbody", "tfoot") for p in parts):
             raise Layout("table parts")
+        only_elements(card, found[0].getparent(), found[0], head, *parts, *(tr for part in parts for tr in part))
         names = [text(c) for c in head.xpath("./tr/th")]
         if len(names) != (4 if timed else 3) or names[-2] != "Score" or (timed and names[0] != "Time"):
             raise Layout(f"table header {names}")
@@ -69,10 +103,12 @@ def tables(page, timed):
 
 def drives(page):
     """Football: quarters, then drives, then plays."""
-    root = html.fromstring(page)
+    root = whole_page(page)
     blocks = root.xpath('//div[@class="drives"]')
-    if len(blocks) != len(root.xpath("//h1")):
-        raise Layout("quarters and quarter titles don't match")
+    if not blocks or len(blocks) != len(root.xpath("//h1")):
+        raise Layout("quarters and their titles don't match")
+    if len(root.xpath("//h5")) != sum(len(b.xpath("./h5")) for b in blocks):
+        raise Layout("a drive is outside the known quarters")
     for block in blocks:
         title = block.getprevious()
         if title is None or title.xpath("count(./h1)") != 1:
@@ -87,6 +123,9 @@ def drives(page):
             cells = list(header[0])
             if [c.get("class") for c in cells] != ["headerLeft", "headerLeft", "headerRight"] or len(cells[1].xpath("./span")) != 1:
                 raise Layout("drive header")
+            only_elements(block, header, header[0], body, *body)
+            if any(c.tail and c.tail.strip() for c in cells[1]):
+                raise Layout("text after the drive's detail")
             result, detail = (cells[1].text or "").strip() or None, text(cells[1].xpath("./span")[0])
             drive = dict(zip(DRIVE, (kind, text(cells[0]), result, detail, text(cells[2])), strict=True))
             for play in body:

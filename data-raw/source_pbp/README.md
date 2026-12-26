@@ -56,7 +56,9 @@ spelling, inner spacing and order stay as printed. Two columns of the page are n
 - Baseball is Division I only, by the season's schedule. The raw folder also holds other divisions.
 - A game whose tables hold no plays has no rows and is listed in `manifest.json`. That is most games in baseball
   from 2013 to 2016.
-- An unknown page layout stops the build. The finished file is compared with the pages as a second, unrelated parser
+- Football prints every overtime of a game under one heading, `1st OT`, so `period` doesn't tell them apart.
+- A game whose page has fewer periods of plays than its score table shows is listed as `games_missing_periods`.
+- An unknown page layout stops the build, and so does a page that is cut short. The finished file is compared with the pages as a second, unrelated parser
   reads them (`ncaa_check.py`), then opened with polars.
 - Never request stats.ncaa.org from here: only pages already saved in the raw repositories are read.
 

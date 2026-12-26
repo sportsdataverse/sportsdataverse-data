@@ -5,6 +5,7 @@ python -m unittest discover -s data-raw/source_pbp
 
 import json
 import pathlib
+import re
 import shutil
 import tempfile
 import unittest
@@ -17,7 +18,7 @@ import pyarrow.parquet as pq
 import ncaa
 import refresh
 from ncaa_check import differences
-from ncaa_pages import BASEBALL, BASKETBALL, COLUMNS, FOOTBALL, Layout, is_play, rows
+from ncaa_pages import BASEBALL, BASKETBALL, COLUMNS, FOOTBALL, Layout, is_play, missing_periods, rows
 
 COMMITS = {
     "ncaa_mbb": "51d9d3911779ac121f1ec602127fd84f240699cb",
@@ -75,7 +76,7 @@ class Pages(unittest.TestCase):
     def build(self, source, season, out):
         """Build a season from the few games above instead of the whole repository."""
         with (
-            mock.patch.object(ncaa, "list_commit", lambda repo, commit, work: tree(source)),
+            mock.patch.object(ncaa, "list_commit", lambda repo, commit, work: (tree(source), "2026-12-26")),
             tempfile.TemporaryDirectory() as work,
         ):
             return ncaa.build(source, season, COMMITS[source], work, str(out), 2)
@@ -123,6 +124,13 @@ class Pages(unittest.TestCase):
         basketball, football = self.page("mbb/raw/2027/6659130.json.gz"), self.page("mfb/raw/2027/6620120.json.gz")
         changes = {
             "renamed column": (BASKETBALL, basketball.replace(">Score</th>", ">Total</th>")),
+            "cut short": (BASKETBALL, basketball[: basketball.index("End of") if "End of" in basketball else len(basketball) // 2]),
+            "error page": (BASKETBALL, "<html><body><h2>Access Denied</h2></body></html>"),
+            "every table renamed": (BASKETBALL, basketball.replace('class="table"', 'class="plays"').replace("card-body", "card-plays")),
+            "text beside the cells": (BASKETBALL, basketball.replace("<tbody>", "<tbody>Timeout", 1)),
+            "every quarter renamed": (FOOTBALL, football.replace("drives", "x").replace("h1>", "h2>").replace("h5", "h6")),
+            "text beside a play": (FOOTBALL, football.replace("Touchback.</br>\n", "Touchback.</br></span>Fumble<span>\n", 1)),
+            "text between plays": (FOOTBALL, re.sub(r"(</span>\s*</div>\s*</br>)", r"\1Timeout", football, count=1)),
             "extra cell": (BASKETBALL, basketball.replace("<td>19:58:00</td>", "<td>19:58:00</td><td>x</td>", 1)),
             "renamed card": (BASKETBALL, basketball.replace('class="card table-responsive"', 'class="card"', 1)),
             "renamed quarter": (FOOTBALL, football.replace('<div class="drives">', '<div class="drive-list">', 1)),
@@ -131,9 +139,16 @@ class Pages(unittest.TestCase):
         }
         for name, (sport, page) in changes.items():
             with self.subTest(name):
-                self.assertNotIn(page, (basketball, football))
+                self.assertFalse(page in (basketball, football), "the page was not changed")
                 with self.assertRaises(Layout):
                     list(rows(sport, page))
+
+    def test_names_the_periods_a_page_lacks(self):
+        basketball, football = self.page("mbb/raw/2027/6659130.json.gz"), self.page("mfb/raw/2027/6620120.json.gz")
+        self.assertEqual((missing_periods(BASKETBALL, basketball), missing_periods(FOOTBALL, football)), (0, 0))
+        basketball = basketball[: basketball.rindex('<div class="card table-responsive">')] + "</html>"
+        football = football[: football.rindex("<div", 0, football.rindex("<h1>"))] + "</html>"
+        self.assertEqual((missing_periods(BASKETBALL, basketball), missing_periods(FOOTBALL, football)), (1, 1))
 
     def test_build_leaves_out_and_names_games_without_plays(self):
         with tempfile.TemporaryDirectory() as out:
@@ -172,6 +187,7 @@ class Pages(unittest.TestCase):
             return table.set_column(table.schema.get_field_index(name), name, pa.array(values, pa.string()))
 
         self.assertEqual(found(table), [])
+        self.assertEqual(len(ncaa.check_game((BASKETBALL, f"{self.dir}/mbb/raw/2027/6659130.json.gz", []))), 1)
         event = next(i for i, v in enumerate(table["team_1_text"].to_pylist()) if v)
         damaged = {
             "changed": with_cell("team_1_text", event, "x"),
@@ -189,34 +205,42 @@ class Pages(unittest.TestCase):
             with self.subTest(name):
                 self.assertGreater(len(found(changed)), 0)
 
+    def test_check_catches_a_drive_field_in_the_wrong_column(self):
+        page = self.page("mfb/raw/2027/6620120.json.gz")
+        stored = list(rows(FOOTBALL, page))
+        self.assertEqual(differences(True, stored, page), [])
+        for row in stored:
+            row["drive.detail"], row["drive.result"] = f"{row['drive.result']} {row['drive.detail']}", None
+        self.assertEqual(len(differences(True, stored, page)), len(stored))
+
 
 class FakeRelease:
     """The release calls `publish` makes. `drop` never arrives; the run stops before upload number `stop_before`."""
 
     def __init__(self, drop=None, stop_before=None):
         self.drop, self.stop_before, self.release, self.assets, self.uploads = drop, stop_before, None, {}, 0
+        self.others = []
 
     def run(self, *cmd, **_):
-        assert cmd[:2] == ("gh", "release") and refresh.REPO in cmd
-        if cmd[2] == "create":
-            assert "--draft" in cmd and "--latest=false" in cmd and self.release is None
-            self.release = {"id": 1, "tag_name": cmd[3], "draft": True}
-        else:
-            assert cmd[2] == "upload" and self.release["draft"]
-            self.uploads += 1
-            if self.uploads == self.stop_before:
-                raise RuntimeError("stopped")
-            if pathlib.Path(cmd[4]).name != self.drop:
-                self.assets[pathlib.Path(cmd[4]).name] = refresh.sha256(cmd[4])
+        if cmd[:2] == ("gh", "api"):
+            return self.gh_api(*cmd[2:])
+        assert cmd[:3] == ("gh", "release", "upload") and refresh.REPO in cmd and self.release["draft"]
+        self.uploads += 1
+        if self.uploads == self.stop_before:
+            raise RuntimeError("stopped")
+        if pathlib.Path(cmd[4]).name != self.drop:
+            self.assets[pathlib.Path(cmd[4]).name] = refresh.sha256(cmd[4])
 
     def gh_api(self, path, *args):
         if "/assets" in path:
             return json.dumps([{"name": n, "digest": f"sha256:{s}", "state": "uploaded"} for n, s in self.assets.items()])
-        if "PATCH" in args:
-            assert "draft=false" in args and "make_latest=false" in args
-            self.release["draft"] = False
-            return "{}"
-        return json.dumps([self.release] if self.release else [])
+        if args:  # create the draft, or change it
+            sent = dict(a.split("=", 1) for a in args if "=" in a)
+            assert sent["make_latest"] == "false" and (self.release is None) == ("PATCH" not in args)
+            self.release = {"id": 1, "tag_name": "", **(self.release or {}), **sent, "draft": sent["draft"] == "true"}
+            self.release["body"] = pathlib.Path(sent["body"].removeprefix("@")).read_text()
+            return json.dumps(self.release)
+        return json.dumps(self.others + ([self.release] if self.release else []))
 
 
 class Publish(unittest.TestCase):
@@ -229,7 +253,7 @@ class Publish(unittest.TestCase):
         cls.built = pathlib.Path(folder.name, "built")
         cls.built.mkdir()
         source = "ncaa_mfb"
-        with mock.patch.object(ncaa, "list_commit", lambda repo, commit, work: tree(source)), tempfile.TemporaryDirectory() as work:
+        with mock.patch.object(ncaa, "list_commit", lambda repo, commit, work: (tree(source), "2026-12-26")), tempfile.TemporaryDirectory() as work:
             record = ncaa.build(source, 2013, COMMITS[source], work, str(cls.built), 1)
         shutil.copyfile(cls.built / record["file"], cls.built / "play_by_play_2014.parquet")
         (cls.built / "2014.json").write_text(json.dumps(record | {"season": 2014, "file": "play_by_play_2014.parquet"}))
@@ -245,8 +269,20 @@ class Publish(unittest.TestCase):
         self.assertIn("[published]", self.publish(release))
         self.assertEqual(sorted(release.assets), ["manifest.json", "play_by_play_2013.parquet", "play_by_play_2014.parquet", "timestamp.json"])
         self.assertFalse(release.release["draft"])
+        self.assertIn("Seasons 2013 to 2014, named by the year the season starts.", release.release["body"])
+        self.assertIn("pages saved by December 26, 2026", release.release["body"])
         with self.assertRaisesRegex(refresh.Refused, "already published"):
             self.publish(release)
+
+    def test_refuses_a_public_release_listed_after_a_draft(self):
+        release = FakeRelease()
+        release.others = [{"tag_name": "source_ncaa_mfb_pbp", "draft": d, "id": i} for i, d in enumerate([True, False])]
+        with self.assertRaisesRegex(refresh.Refused, "already published"):
+            self.publish(release)
+        release.others[1]["draft"] = True
+        with self.assertRaisesRegex(refresh.Refused, "2 drafts"):
+            self.publish(release)
+        self.assertEqual(release.uploads, 0)
 
     def test_stays_a_draft_when_a_file_is_missing(self):
         release = FakeRelease(drop="play_by_play_2014.parquet")
@@ -259,7 +295,9 @@ class Publish(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "stopped"):
             self.publish(release)
         self.assertTrue(release.release["draft"])
+        release.release["body"] = "notes of other files"
         self.publish(release)
+        self.assertIn("Seasons 2013 to 2014", release.release["body"])
         # one before the stop, the stopped one, then the three that were left
         self.assertEqual((release.uploads, release.release["draft"]), (5, False))
 

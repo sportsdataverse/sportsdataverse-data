@@ -60,7 +60,7 @@ class Tables(HTMLParser):
 
 
 class Drives(HTMLParser):
-    """Rows as (quarter, drive class, [drive header cells without spaces], situation, play text)."""
+    """Rows as (quarter, drive class, [team, result, detail, score], situation, play text)."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -75,7 +75,9 @@ class Drives(HTMLParser):
         elif tag == "h5":
             self.in_header, self.drive, self.situation = True, (attrs.get("class"), []), None
         elif self.in_header:
-            if tag == "div" and attrs.get("class") in ("headerLeft", "headerRight"):
+            # the second header cell is the drive's result, and the span inside it the detail
+            in_result = tag == "span" and len(self.drive[1]) == 2
+            if in_result or (tag == "div" and attrs.get("class") in ("headerLeft", "headerRight")):
                 self.drive[1].append("")
         elif tag == "span" and self.drive:
             self.span = ["style" in attrs, ""]
@@ -99,12 +101,8 @@ class Drives(HTMLParser):
                 self.situation = value.strip()
             elif self.situation is not None:
                 kind, cells = self.drive
-                self.out.append((self.quarter.strip(), kind, [squeezed(c) for c in cells], self.situation, value.strip()))
+                self.out.append((self.quarter.strip(), kind, [c.strip() for c in cells], self.situation, value.strip()))
                 self.situation = None
-
-
-def squeezed(value):
-    return "".join((value or "").split())
 
 
 def second_reading(football, page):
@@ -118,8 +116,8 @@ def as_read(football, row):
     """A stored row in the second reader's form."""
     cell = {k: v or "" for k, v in row.items()}
     if football:
-        header = [cell["drive.team"], cell["drive.result"] + cell["drive.detail"], cell["drive.score"]]
-        return cell["period"], cell["drive.class"], [squeezed(c) for c in header], cell["situation"], cell["text"]
+        header = [cell[f"drive.{part}"] for part in ("team", "result", "detail", "score")]
+        return cell["period"], cell["drive.class"], header, cell["situation"], cell["text"]
     timed = "Time" in row
     if timed and row["both_text"] is not None:
         cells = [(cell["Time"], "", 1), (cell["both_text"], cell["both_bold"], 3)] if row["Time"] else [(cell["both_text"], cell["both_bold"], 4)]

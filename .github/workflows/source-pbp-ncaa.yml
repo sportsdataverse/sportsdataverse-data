@@ -5,7 +5,7 @@
 # Two runs, so that what was looked at is what goes out:
 #   1. leave `publish_run` empty: every season is built, checked and kept with the run for 14 days. Nothing is uploaded.
 #   2. run again with that run's id as `publish_run` to upload its files. A release that already exists is refused.
-# Publishing all four takes about 110 of the job token's 1,000 API requests an hour.
+# Publishing all four takes about 270 of the job token's 1,000 API requests an hour (three or four a file).
 name: NCAA source play-by-play
 run-name: ${{ inputs.publish_run && 'publish' || 'build' }} ${{ inputs.source || 'pull request' }}${{ inputs.seasons && format(' {0}', inputs.seasons) || '' }}
 
@@ -24,7 +24,7 @@ on:
         description: "Id of the build run whose files to publish (empty: build only)"
         default: ''
   pull_request:
-    paths: ['data-raw/source_pbp/ncaa*', 'data-raw/source_pbp/requirements.txt', '.github/workflows/source-pbp-ncaa.yml']
+    paths: ['data-raw/source_pbp/ncaa*', 'data-raw/source_pbp/refresh.py', 'data-raw/source_pbp/requirements.txt', '.github/workflows/source-pbp-ncaa.yml']
 
 permissions:
   contents: read
@@ -89,7 +89,7 @@ jobs:
           compression-level: 0
 
   publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_run
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_run && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -98,7 +98,8 @@ jobs:
     concurrency:
       group: source-pbp-ncaa-publish-${{ matrix.source }}
     strategy:
-      fail-fast: true
+      # a source that is already public is refused, and the others go on
+      fail-fast: false
       max-parallel: 1
       matrix:
         source: ${{ fromJSON(inputs.source != 'all' && format('["{0}"]', inputs.source) || '["ncaa_mfb","ncaa_baseball","ncaa_wbb","ncaa_mbb"]') }}
