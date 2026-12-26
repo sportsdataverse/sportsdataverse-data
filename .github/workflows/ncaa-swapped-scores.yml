@@ -1,0 +1,102 @@
+# Corrects the released NCAA basketball play-by-play and schedule files of the 1,196 games whose two scores were
+# published the wrong way round. Code, checks and checksums: data-raw/ncaa_swapped_scores/. By hand only, and a dry run
+# unless `dry_run` is unticked. A season that is already corrected is left alone.
+name: NCAA swapped scores
+
+on:
+  workflow_dispatch:
+    inputs:
+      league:
+        description: "League"
+        type: choice
+        default: all
+        options: [all, mbb, wbb]
+      seasons:
+        description: "Seasons, space separated (2015 2019), or `all`"
+        default: all
+      dry_run:
+        description: "Build and check only, upload nothing"
+        type: boolean
+        default: true
+  pull_request:
+    paths: ['data-raw/ncaa_swapped_scores/**', '.github/workflows/ncaa-swapped-scores.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runs: ${{ steps.plan.outputs.runs }}
+      leagues: ${{ steps.plan.outputs.leagues }}
+    steps:
+      - id: plan
+        env:
+          # a pull request builds one season of each league and publishes nothing
+          LEAGUE: ${{ inputs.league || 'all' }}
+          SEASONS: ${{ inputs.seasons || '2010' }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json, os
+          leagues = ["mbb", "wbb"] if os.environ["LEAGUE"] == "all" else [os.environ["LEAGUE"]]
+          asked = os.environ["SEASONS"].split()
+          seasons = list(range(2010, 2028)) if asked == ["all"] else [int(s) for s in asked]
+          print("leagues=" + json.dumps(leagues))
+          print("runs=" + json.dumps([{"league": lg, "season": s} for s in seasons for lg in leagues]))
+          PY
+
+  season:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    concurrency:
+      group: ncaa-swapped-scores-${{ matrix.run.league }}-${{ matrix.run.season }}
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
+    name: ${{ matrix.run.league }} ${{ matrix.run.season }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Correct, check and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.run.league }}
+          SEASON: ${{ matrix.run.season }}
+          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == false }}
+        run: |
+          args=("$LEAGUE" "$SEASON")
+          if [ "$PUBLISH" = true ]; then args+=(--publish); fi
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
+            python data-raw/ncaa_swapped_scores/fix_scores.py "${args[@]}"
+
+  stamp:
+    needs: [plan, season]
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        league: ${{ fromJSON(needs.plan.outputs.leagues) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Refresh the releases' timestamps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.league }}
+        run: |
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
+            python data-raw/ncaa_swapped_scores/fix_scores.py "$LEAGUE" --stamp

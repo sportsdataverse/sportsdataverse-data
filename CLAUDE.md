@@ -30,6 +30,9 @@ the live release list as authoritative.
   checks every season, then uploads (`data-raw/blended_rating/`). By hand only; a pull request that touches it builds without publishing.
 - `.github/workflows/basketball-derived.yml` refreshes the current season of the officials, game split and shot lineup
   releases with `data-raw/basketball_derived/`; first publishes and past seasons are dispatched by hand (dry run by default).
+- `.github/workflows/ncaa-swapped-scores.yml` corrects the games whose two scores were published swapped in
+  `ncaa_{mbb,wbb}_pbp` and `_schedule` (`data-raw/ncaa_swapped_scores/`). By hand only, dry run by default; it uploads
+  only the files whose bytes are in its manifest.
 - `.github/workflows/source-pbp.yml` refreshes the current season on the 12 `source_*_pbp` releases (play-by-play
   exactly as each source supplies it) with `data-raw/source_pbp/`; see the README there before changing or re-running it.
 
