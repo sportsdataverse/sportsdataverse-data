@@ -1,0 +1,142 @@
+# Builds the league-wide NCAA basketball player ratings (`ncaa_mbb_rapm`, `ncaa_wbb_rapm`) and publishes them, by hand only.
+# The code, inputs and gates are the producer's: ops/build_rapm_league.py and ops/publish_rapm_league.py in
+# ncaa-mbb-hoops-data and ncaa-wbb-hoops-data. The current season is republished every week from their server.
+#
+# Two runs, so that what was looked at is what goes out:
+#   1. leave `publish_run` empty: every season is built, gated and kept with the run for 30 days. Nothing is uploaded.
+#   2. compare those files with the released ones, then run again with that run's id as `publish_run`, and the same league
+#      and commit, to upload them. A run's files can't be replaced: a second try needs a new build run.
+# Publish one league at a time, an hour apart: a league takes about 600 of the job token's 1,000 API requests an hour.
+name: NCAA league ratings
+run-name: ${{ inputs.publish_run && 'publish' || 'build' }} ${{ inputs.league }} at ${{ inputs.ref }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      league:
+        description: "League"
+        type: choice
+        default: mbb
+        options: [mbb, wbb]
+      seasons:
+        description: "Seasons to build, space separated, or `all` (2011 to 2027)"
+        default: all
+      ref:
+        description: "Full commit id of the producer repository"
+        required: true
+      publish_run:
+        description: "Id of the build run whose files to publish (empty: build only)"
+        default: ''
+  pull_request:
+    paths: ['.github/workflows/ncaa-league-ratings.yml']
+
+permissions:
+  contents: read
+
+env:
+  LEAGUE: ${{ inputs.league || 'wbb' }}
+
+jobs:
+  plan:
+    if: ${{ !inputs.publish_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      seasons: ${{ steps.plan.outputs.seasons }}
+    steps:
+      - if: github.event_name == 'workflow_dispatch'
+        env:
+          REF: ${{ inputs.ref }}
+        run: '[[ "$REF" =~ ^[0-9a-f]{40}$ ]]'
+      - id: plan
+        env:
+          # a pull request builds one season
+          SEASONS: ${{ inputs.seasons || '2021' }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json, os
+          asked = os.environ["SEASONS"].split()
+          print("seasons=" + json.dumps(list(range(2011, 2028)) if asked == ["all"] else [int(s) for s in asked]))
+          PY
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        season: ${{ fromJSON(needs.plan.outputs.seasons) }}
+    name: build ${{ matrix.season }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: sportsdataverse/ncaa-${{ env.LEAGUE }}-hoops-data
+          ref: ${{ inputs.ref || 'main' }}
+          persist-credentials: false
+          sparse-checkout: |
+            ops
+            python
+            ${{ env.LEAGUE }}/possessions
+            ${{ env.LEAGUE }}/team_rosters
+            ${{ env.LEAGUE }}/name_changes
+      - uses: astral-sh/setup-uv@v8.1.0
+      - run: uv sync --frozen
+      - name: Build and gate
+        env:
+          SEASON: ${{ matrix.season }}
+          # the pooled men's fit can crash OpenBLAS with more
+          OPENBLAS_NUM_THREADS: 1
+        run: |
+          git log -1 --format='producer commit %H'
+          uv run --no-sync python ops/build_rapm_league.py --league "$LEAGUE" --season "$SEASON" --out ratings
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ratings-${{ env.LEAGUE }}-${{ matrix.season }}
+          path: ratings
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: ncaa-league-ratings-publish-${{ inputs.league }}
+    steps:
+      - name: Check that the run built this league at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.publish_run }}
+          WANT: "workflow_dispatch success build ${{ inputs.league }} at ${{ inputs.ref }}"
+          REF: ${{ inputs.ref }}
+        run: |
+          [[ "$REF" =~ ^[0-9a-f]{40}$ && "$RUN" =~ ^[0-9]+$ ]]
+          got=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '"\(.event) \(.conclusion) \(.display_title)"')
+          echo "$got"
+          [ "$got" = "$WANT" ]
+      - uses: actions/checkout@v5
+        with:
+          repository: sportsdataverse/ncaa-${{ env.LEAGUE }}-hoops-data
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          sparse-checkout: |
+            ops
+            python
+      - uses: astral-sh/setup-uv@v8.1.0
+      - run: uv sync --frozen
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ratings-${{ env.LEAGUE }}-*
+          path: ratings
+          merge-multiple: true
+          run-id: ${{ inputs.publish_run }}
+          github-token: ${{ github.token }}
+      - name: Check again and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --no-sync python ops/publish_rapm_league.py --league "$LEAGUE" --rapm-dir ratings --publish

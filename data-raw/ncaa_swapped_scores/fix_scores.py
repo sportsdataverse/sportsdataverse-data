@@ -24,6 +24,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -176,7 +177,9 @@ def write_rds(source: Path, target: Path, old: pl.DataFrame, new: pl.DataFrame, 
     raw.unlink()
 
 
-def write_files(out: Path, todo: set[str], name: str, old: pl.DataFrame, new: pl.DataFrame, source: Path) -> None:
+def write_files(
+    out: Path, todo: set[str], name: str, old: pl.DataFrame, new: pl.DataFrame, source: Path, changed: tuple = CHANGED
+) -> None:
     if f"{name}.parquet" in todo:
         new.write_parquet(out / f"{name}.parquet")
     if f"{name}.csv.gz" in todo:
@@ -185,7 +188,7 @@ def write_files(out: Path, todo: set[str], name: str, old: pl.DataFrame, new: pl
         gzip_file(raw, out / f"{name}.csv.gz")
         raw.unlink()
     if f"{name}.rds" in todo:
-        columns = [c for c in CHANGED if c in old.columns and not old[c].equals(new[c])]
+        columns = [c for c in changed if c in old.columns and not old[c].equals(new[c])]
         write_rds(source / f"{name}.rds", out / f"{name}.rds", old, new, columns)
 
 
@@ -241,16 +244,13 @@ def upload(path: Path, before: str) -> None:
     print(f"published {path.name}", flush=True)
 
 
-def names_of(league: str, season: int) -> list[str]:
-    return [f"ncaa_{league}_{k}_{season}.{e}" for e in EXTENSIONS for k in KINDS]
-
-
-def expected_files(league: str, season: int) -> dict[str, dict[str, str]]:
+def expected_files(league: str, season: int, kinds: tuple[str, ...] = KINDS) -> dict[str, dict[str, str]]:
     manifest = json.loads(MANIFEST.read_text())
-    missing = [n for n in names_of(league, season) if n not in manifest]
+    names = [f"ncaa_{league}_{k}_{season}.{e}" for e in EXTENSIONS for k in kinds]
+    missing = [n for n in names if n not in manifest]
     if missing:
         sys.exit(f"not listed in the manifest: {missing}")
-    return {n: manifest[n] for n in names_of(league, season)}
+    return {n: manifest[n] for n in names}
 
 
 def build(league: str, season: int, out: Path) -> None:
@@ -259,7 +259,7 @@ def build(league: str, season: int, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp)
-        for n in names_of(league, season):
+        for n in expected:
             download(tag_of(n), n, src)
         have = {n: sha256(src / n) for n in expected}
         unknown = [n for n, v in expected.items() if have[n] not in (v["before"], v["after"])]
@@ -289,8 +289,8 @@ def build(league: str, season: int, out: Path) -> None:
         print(f"{len(todo)} files are the checked bytes", flush=True)
 
 
-def publish(league: str, season: int, folder: Path) -> None:
-    expected = expected_files(league, season)
+def publish(league: str, season: int, folder: Path, kinds: tuple[str, ...]) -> None:
+    expected = expected_files(league, season, kinds)
     files = [folder / n for n in expected if (folder / n).exists()]
     wrong = [f.name for f in files if sha256(f) != expected[f.name]["after"]]
     if wrong:
@@ -300,10 +300,10 @@ def publish(league: str, season: int, folder: Path) -> None:
     print(f"{len(files)} files published", flush=True)
 
 
-def stamp(league: str) -> None:
+def stamp(league: str, kinds: tuple[str, ...]) -> None:
     from sportsdataverse.release import upload_release_sidecars
 
-    for kind in KINDS:
+    for kind in kinds:
         loader = f"load_ncaa_{league}_{kind}()"
         upload_release_sidecars(
             f"ncaa_{league}_{kind}",
@@ -313,8 +313,9 @@ def stamp(league: str) -> None:
         )
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def main(doc: str, kinds: tuple[str, ...], build: Callable[[str, int, Path], None]) -> None:
+    """The command line of this script and of `fix_stints.py`."""
+    parser = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("league", choices=("mbb", "wbb"))
     parser.add_argument("season", type=int, nargs="?")
     parser.add_argument("--build", type=Path, metavar="FOLDER", help="correct a season's files into FOLDER")
@@ -322,10 +323,14 @@ if __name__ == "__main__":
     parser.add_argument("--stamp", action="store_true", help="refresh the releases' timestamps")
     args = parser.parse_args()
     if args.stamp:
-        stamp(args.league)
+        stamp(args.league, kinds)
     elif args.season and args.build:
         build(args.league, args.season, args.build)
     elif args.season and args.publish:
-        publish(args.league, args.season, args.publish)
+        publish(args.league, args.season, args.publish, kinds)
     else:
         parser.error("give a season with --build or --publish, or --stamp")
+
+
+if __name__ == "__main__":
+    main(__doc__, KINDS, build)

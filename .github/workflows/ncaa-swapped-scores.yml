@@ -1,11 +1,16 @@
-# Corrects the released NCAA basketball play-by-play, schedule and possessions files of the 1,196 games whose two scores
-# were published the wrong way round. Code, checks and checksums: data-raw/ncaa_swapped_scores/. By hand only, and a dry run
-# unless `dry_run` is unticked. A season that is already corrected is left alone.
+# Corrects the released NCAA basketball play-by-play, schedule, possessions and matchup stints files of the 1,196 games
+# whose two scores were published the wrong way round. Code, checks and checksums: data-raw/ncaa_swapped_scores/. By hand
+# only, and a dry run unless `dry_run` is unticked. A season that is already corrected is left alone.
 name: NCAA swapped scores
 
 on:
   workflow_dispatch:
     inputs:
+      files:
+        description: "Files: `scores` is the play-by-play, schedule and possessions"
+        type: choice
+        default: stints
+        options: [stints, scores]
       league:
         description: "League"
         type: choice
@@ -34,7 +39,8 @@ jobs:
     steps:
       - id: plan
         env:
-          # a pull request builds an old and a recent season of each league and publishes nothing
+          # a pull request builds an old and a recent season of every file and publishes nothing
+          FILES: ${{ inputs.files || 'scores stints' }}
           LEAGUE: ${{ inputs.league || 'all' }}
           SEASONS: ${{ inputs.seasons || '2010 2026' }}
         run: |
@@ -44,7 +50,9 @@ jobs:
           asked = os.environ["SEASONS"].split()
           seasons = list(range(2010, 2028)) if asked == ["all"] else [int(s) for s in asked]
           print("leagues=" + json.dumps(leagues))
-          print("runs=" + json.dumps([{"league": lg, "season": s} for s in seasons for lg in leagues]))
+          files = os.environ["FILES"].split()
+          runs = [{"files": f, "league": lg, "season": s} for s in seasons for lg in leagues for f in files]
+          print("runs=" + json.dumps(runs))
           PY
 
   build:
@@ -56,7 +64,7 @@ jobs:
       max-parallel: 6
       matrix:
         run: ${{ fromJSON(needs.plan.outputs.runs) }}
-    name: build ${{ matrix.run.league }} ${{ matrix.run.season }}
+    name: build ${{ matrix.run.files }} ${{ matrix.run.league }} ${{ matrix.run.season }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -64,17 +72,18 @@ jobs:
       - uses: astral-sh/setup-uv@v8.1.0
       - name: Correct and check
         env:
+          FILES: ${{ matrix.run.files }}
           LEAGUE: ${{ matrix.run.league }}
           SEASON: ${{ matrix.run.season }}
         run: |
           uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
-            python data-raw/ncaa_swapped_scores/fix_scores.py "$LEAGUE" "$SEASON" --build corrected
+            python "data-raw/ncaa_swapped_scores/fix_$FILES.py" "$LEAGUE" "$SEASON" --build corrected
       # Replacing a release file deletes it first. If an upload breaks off there, re-run the failed publish job: it
       # takes the file from this copy.
       - if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
         uses: actions/upload-artifact@v7
         with:
-          name: corrected-${{ matrix.run.league }}-${{ matrix.run.season }}
+          name: corrected-${{ matrix.run.files }}-${{ matrix.run.league }}-${{ matrix.run.season }}
           path: corrected
           if-no-files-found: ignore
           compression-level: 0
@@ -90,14 +99,14 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: ncaa-swapped-scores-${{ matrix.run.league }}-${{ matrix.run.season }}
+      group: ncaa-swapped-scores-${{ matrix.run.files }}-${{ matrix.run.league }}-${{ matrix.run.season }}
     strategy:
       fail-fast: false
       # a file spends about five of the job token's 1,000 API requests an hour
       max-parallel: 4
       matrix:
         run: ${{ fromJSON(needs.plan.outputs.runs) }}
-    name: publish ${{ matrix.run.league }} ${{ matrix.run.season }}
+    name: publish ${{ matrix.run.files }} ${{ matrix.run.league }} ${{ matrix.run.season }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -106,17 +115,18 @@ jobs:
       # by pattern, because a season that was already corrected leaves no copy
       - uses: actions/download-artifact@v8
         with:
-          pattern: corrected-${{ matrix.run.league }}-${{ matrix.run.season }}
+          pattern: corrected-${{ matrix.run.files }}-${{ matrix.run.league }}-${{ matrix.run.season }}
           path: corrected
           merge-multiple: true
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          FILES: ${{ matrix.run.files }}
           LEAGUE: ${{ matrix.run.league }}
           SEASON: ${{ matrix.run.season }}
         run: |
           uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
-            python data-raw/ncaa_swapped_scores/fix_scores.py "$LEAGUE" "$SEASON" --publish corrected
+            python "data-raw/ncaa_swapped_scores/fix_$FILES.py" "$LEAGUE" "$SEASON" --publish corrected
 
   stamp:
     needs: [plan, publish]
@@ -136,7 +146,8 @@ jobs:
       - name: Refresh the releases' timestamps
         env:
           GH_TOKEN: ${{ github.token }}
+          FILES: ${{ inputs.files }}
           LEAGUE: ${{ matrix.league }}
         run: |
           uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
-            python data-raw/ncaa_swapped_scores/fix_scores.py "$LEAGUE" --stamp
+            python "data-raw/ncaa_swapped_scores/fix_$FILES.py" "$LEAGUE" --stamp
