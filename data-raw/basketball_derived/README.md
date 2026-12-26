@@ -23,6 +23,8 @@ The first seasons, and the limits in `checks.py` that hold them there, come from
 | `game_*_splits` | 2007, without 2016 | 2007 | 2011 | 2012, without 2015 | 95% of team-games reach the final score, 95% of player-games have the box score's points |
 | `shot_lineups` | 1997 | 1997 | | | 99% of the matchable shots have all ten players |
 
+ESPN lists a few bench players without an id. `game_player_splits` leaves out those with nothing recorded.
+
 How often the plays agree with the final score (teams) and the box score's points (players). College is a sample of 500 games a season:
 
 | League | Published seasons, lowest to highest | Left out |

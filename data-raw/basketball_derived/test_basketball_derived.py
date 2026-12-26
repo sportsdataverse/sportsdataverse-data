@@ -72,6 +72,25 @@ class Splits(unittest.TestCase):
         self.assertEqual(list(built.facts["failed"]), [str(self.games[0])])
         self.assertIn("1 of 4 games failed", checks.problems("game_team_splits", "wnba", 2025, built)[0])
 
+    def test_unnamed_players_who_sat_out_are_left_out(self):
+        # ESPN lists three players of team 197 without an id in this 2014 game
+        load = build._load
+
+        def one(league, name, season):
+            return load(league, name, season).filter(pl.col("game_id") == 400503830)
+
+        with mock.patch.object(build, "_load", one):
+            built = build.game_splits("wbb", 2014, workers=1)["game_player_splits"]
+        self.assertEqual(built.frame["athlete_id"].null_count(), 0)
+        self.assertGreater(built.frame.height, 10)
+        found = checks.problems("game_player_splits", "wbb", 2014, built)
+        self.assertFalse([f for f in found if "rows share" in f], found)
+        # one with a stat is kept, not lost
+        box = one("wbb", "player_boxscore", 2014)
+        scored = box.with_columns(pl.when(pl.col("athlete_id").is_null()).then(2).otherwise("points").alias("points"))
+        self.assertEqual(box.height - build._without_unnamed(box).height, 3)
+        self.assertEqual(build._without_unnamed(scored).height, box.height)
+
     def test_wrong_points_are_refused(self):
         built = self.built["game_team_splits"]
         schedule = self.four("wnba", "schedule", 2025)
