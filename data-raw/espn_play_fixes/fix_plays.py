@@ -37,6 +37,7 @@ from review import PLAN_SHA256, READY, inspect_table, plan
 EXTENSIONS = ("csv", "csv.gz", "rds", "parquet")
 #: what each file was built from, kept beside the corrected files
 SOURCES = "sources.json"
+PENDING = "pending-upload.json"
 
 
 def assets(stem: str, released: dict[str, str]) -> dict[str, str]:
@@ -81,7 +82,12 @@ def audit(league: str, season: int | None, local: Path | None) -> None:
             info.update(state="insufficient", reason=str(exc))
         except (pl.exceptions.PolarsError, TypeError, ValueError, KeyError) as exc:
             info.update(state="malformed", reason=str(exc))
-        print(json.dumps(info), flush=True)
+        try:
+            line = json.dumps(info, allow_nan=False)
+        except (TypeError, ValueError):
+            info = dict(league=league, season=year, table=table, file=name, state="malformed")
+            line = json.dumps(info)
+        print(line, flush=True)
         failed |= info["state"] not in READY
     if failed:
         sys.exit("audit blocked: inspect the reported tables before building")
@@ -212,6 +218,9 @@ def publish(league: str, season: int, folder: Path, resume: bool = False) -> Non
     built = json.loads((folder / SOURCES).read_text(), object_pairs_hook=unique_keys)
     if (built.get("league"), built.get("season"), built.get("plan")) != (league, season, PLAN_SHA256):
         sys.exit("season or patch differs: build the season again")
+    pending = folder / PENDING
+    manifest = sha256(folder / SOURCES)
+    retry = json.loads(pending.read_text(), object_pairs_hook=unique_keys) if resume and pending.is_file() else None
     files = built["files"]
     changes = {}
     checked = set()
@@ -233,14 +242,22 @@ def publish(league: str, season: int, folder: Path, resume: bool = False) -> Non
             if changed:
                 if sha256(folder / name) != after[name]:
                     sys.exit(f"{name}: not the checked bytes")
-                changes[name] = group[name]
-            if released.get(name) not in (before[name], after[name]):
-                if not (resume and changed and name not in released):
+            if released.get(name) == after[name]:
+                continue
+            if released.get(name) != before[name]:
+                # Re-run only the exact replacement interrupted in this season's previous attempt.
+                if not (
+                    changed and name not in released and not changes and retry == {"file": name, "manifest": manifest}
+                ):
                     sys.exit(f"{name}: missing or replaced since the build")
+            changes[name] = group[name]
     if set(files) != checked:
         sys.exit("unexpected files in sources.json")
     for name, values in changes.items():
+        pending.write_text(json.dumps({"file": name, "manifest": manifest}))
         upload(folder / name, values["before"], values["tag"])
+        pending.unlink()
+    pending.unlink(missing_ok=True)
     print(f"{league} {season}: {len(changes)} files published")
 
 

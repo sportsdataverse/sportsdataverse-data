@@ -41,12 +41,21 @@ def same(a: object, b: object) -> bool:
 
 def inspect_table(released: pl.DataFrame, cells: pl.DataFrame) -> tuple[dict, pl.DataFrame]:
     """Return diagnostics and the row map. Count only games touched by this table's patch."""
-    league, season, table = cells.select("league", "season", "table").unique().row(0)
+    groups = cells.select("league", "season", "table").unique()
+    if groups.height != 1 or cells.select("game_id", "row", "column").is_duplicated().any():
+        return {"state": "malformed", "reason": "expected one table with unique targets"}, cells
+    league, season, table = groups.row(0)
     key = f"{league}/{season}/{table}"
     expected = json.loads(COUNTS.read_text())[key]
     games = sorted(set(cells["game_id"]))
     if set(map(str, games)) != set(expected):
         sys.exit(f"{key}: row counts do not cover this plan")
+    anchors = TABLES[table][2]
+    targets = cells.select("game_id", "row").unique().height
+    for column in anchors:
+        keys = cells.filter(pl.col("column") == column)
+        if keys.height != targets or not keys["before"].equals(keys["after"]) or "null" in keys["before"]:
+            return {"state": "malformed", "identity": column}, cells
     missing = {"game_id", "team_id", *cells["column"]} - set(released.columns)
     if missing:
         return {"state": "insufficient", "missing_columns": sorted(missing)}, cells
@@ -78,6 +87,10 @@ def inspect_table(released: pl.DataFrame, cells: pl.DataFrame) -> tuple[dict, pl
         for (game, row, at, old, new), value in zip(
             part.select("game_id", "row", "at", "before", "after").iter_rows(), now, strict=True
         ):
+            if column in anchors and value is None:
+                return {"state": "insufficient", "game_id": game, "row": row, "missing_key": column}, cells
+            if isinstance(value, float) and not math.isfinite(value):
+                return {"state": "malformed", "game_id": game, "row": row, "field": column}, cells
             before, after = json.loads(old), json.loads(new)
             left, right = same(value, before), same(value, after)
             if left and right:

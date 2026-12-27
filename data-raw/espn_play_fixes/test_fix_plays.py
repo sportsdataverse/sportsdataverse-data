@@ -89,9 +89,17 @@ class Captures(unittest.TestCase):
             (released.head(1), "insufficient"),
             (released.clear(), "insufficient"),
             (released.drop("team_id"), "insufficient"),
+            (released.with_columns(pl.col("team_id").shift(1)), "insufficient"),
+            (released.with_columns(pl.col("sc_fg_pct").fill_null(float("nan")) * float("nan")), "malformed"),
         ):
             with self.subTest(state=state), self.assertRaisesRegex(SystemExit, state):
                 fixes.corrected(frame, cells, "wnba")
+
+    def test_identity_anchor_must_be_present_and_unique(self):
+        released, cells = team_box("wnba")
+        for bad in (cells.head(-1), pl.concat([cells, cells.tail(1)])):
+            with self.assertRaisesRegex(SystemExit, "malformed"):
+                fixes.corrected(released, bad, "wnba")
 
     def test_audit_reports_all_absent_and_stale_without_upload(self):
         with (
@@ -150,13 +158,28 @@ class Publication(unittest.TestCase):
             self.publish(resume=True)
         self.upload.assert_not_called()
 
-    def test_missing_changed_asset_only_on_explicit_resume(self):
-        name = "play_by_play_2003.parquet"
-        self.files[name]["after"] = fixes.sha256(review.CELLS)
-        self.assets[fixes.tag_of("wnba", "pbp")].pop(name)
-        with patch.object(fixes, "sha256", return_value=self.files[name]["after"]):
-            with self.assertRaisesRegex(SystemExit, "missing or replaced"):
-                self.publish()
-            self.upload.assert_not_called()
+    def test_resume_only_the_recorded_interrupted_file(self):
+        name = "team_box_2003.parquet"
+        old, cells = team_box("wnba")
+        oracle(old, cells, "after").write_parquet(self.folder / name)
+        self.files[name]["after"] = fixes.sha256(self.folder / name)
+        tag = self.files[name]["tag"]
+        self.assets[tag].pop(name)
+        with self.assertRaisesRegex(SystemExit, "missing or replaced"):
             self.publish(resume=True)
-            self.upload.assert_called_once()
+        self.assets[tag][name] = self.files[name]["before"]
+        self.upload.side_effect = OSError("interrupted")
+        with self.assertRaises(OSError):
+            self.publish()
+        self.assets[tag].pop(name)
+        self.upload.reset_mock(side_effect=True)
+        with self.assertRaisesRegex(SystemExit, "missing or replaced"):
+            self.publish()
+        self.upload.assert_not_called()
+        self.publish(resume=True)
+        self.upload.assert_called_once_with(self.folder / name, self.files[name]["before"], tag)
+        self.assertFalse((self.folder / fixes.PENDING).exists())
+        self.assets[tag][name] = self.files[name]["after"]
+        self.upload.reset_mock()
+        self.publish(resume=True)
+        self.upload.assert_not_called()

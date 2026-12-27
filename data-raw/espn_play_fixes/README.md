@@ -74,7 +74,9 @@ repeat the checks. Release updates are separate operations, so keep competing pu
 
 Corrected files and replaced parquets are kept for 90 days. If an upload breaks off between deletion and
 replacement, re-run the failed publish job with its original artifact. Only a retry (`--resume` from the CLI)
-may restore a missing changed file. A missing unchanged companion still blocks publication.
+may restore a missing changed file, and only if the failed job recorded that exact file and manifest digest
+in `pending-upload.json`. A missing marker, an unrelated deletion or a missing unchanged companion blocks recovery.
+Files already at their checked result are skipped on retry.
 
 Run `python -m unittest test_fix_plays` for offline checks. `team_boxes.json` contains column projections,
 types and source SHA-256s for the released MBB 2013, WBB 2009 and WNBA 2003 team boxes, plus release digests
