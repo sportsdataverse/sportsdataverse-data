@@ -27,7 +27,8 @@ the live release list as authoritative.
 - `.github/workflows/game-locations.yml` builds the `game_locations` release daily with sportsdataverse-py's
   `tools/build_game_locations.py`; dispatch it with `seasons: all` for a full rebuild.
 - `.github/workflows/blended-rating.yml` rebuilds the `ncaa_mbb_blended_rating` and `ncaa_wbb_blended_rating` releases,
-  checks every season, then uploads (`data-raw/blended_rating/`). By hand only; a pull request that touches it builds without publishing.
+  checks every season, then uploads (`data-raw/blended_rating/`). All seasons by hand; a timer on the data server runs it weekly from December to
+  April with `newest_only`, which refuses when a finished season differs from the release. A pull request that touches it builds without publishing.
 - `.github/workflows/basketball-derived.yml` refreshes the current season of the officials, game split and shot lineup
   releases with `data-raw/basketball_derived/`; first publishes and past seasons are dispatched by hand (dry run by default).
 - `.github/workflows/ncaa-swapped-scores.yml` corrects the games whose two scores were published swapped in
