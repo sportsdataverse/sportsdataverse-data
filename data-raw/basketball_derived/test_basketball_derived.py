@@ -127,6 +127,13 @@ class Publishing(unittest.TestCase):
         self.assertIn("now empty", checks.lost("t", df.with_columns(pl.lit(None, dtype=pl.Float64).alias("pace")), df)[0])
         self.assertIn("changed type", checks.lost("t", df.with_columns(pl.col("season").cast(pl.String)), df)[0])
 
+    def test_a_column_that_was_already_empty_is_not_lost(self):
+        # NBA 2027: every shot has a location, so the rates on shots without one are empty from the first game on
+        never = self.built.frame.with_columns(pl.lit(None, dtype=pl.Float64).alias("fg2_unlocated_fg_pct"))
+        self.assertEqual(checks.lost("t", never, never.head(never.height - 1)), [])
+        one_left = never.with_columns(pl.when(pl.int_range(pl.len()) == 0).then(0.5).alias("fg2_unlocated_fg_pct"))
+        self.assertIn("now empty", checks.lost("t", never.head(never.height - 1), one_left)[0])
+
     def test_an_unchanged_season_is_not_sent_again(self):
         with tempfile.TemporaryDirectory() as tmp:
             files = publish.one_table("official_seasons", "wnba", 2025, self.built, Path(tmp), None, False)

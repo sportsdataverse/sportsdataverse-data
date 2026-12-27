@@ -88,7 +88,11 @@ def lost(table: str, new: pl.DataFrame, published: pl.DataFrame) -> list[str]:
     types = [c for c in published.columns if c in new.columns and new.schema[c] != published.schema[c]]
     if types:
         found.append(f"{table}: columns changed type: {types}")
-    empty = [c for c in published.columns if c in new.columns and new[c].null_count() == new.height > published[c].null_count()]
+    empty = [
+        c
+        for c in published.columns
+        if c in new.columns and new[c].null_count() == new.height and published[c].null_count() < published.height
+    ]
     if empty:
         found.append(f"{table}: columns are now empty: {empty}")
     return found
