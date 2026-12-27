@@ -108,7 +108,7 @@ def write_csv(source: Path, target: Path, old: pl.DataFrame, new: pl.DataFrame) 
 
 
 def build(league: str, season: int, out: Path) -> None:
-    """Leave the corrected files in ``out`` with `sources.json`. A season that has its sign is left alone."""
+    """Leave the corrected files in ``out`` with `sources.json`, which lists none for a season that has its sign."""
     tag, stem = TAGS[league], f"play_by_play_{season}"
     digests = {n: d for n, d in released_digests(tag).items() if n.split(".")[0] == stem}
     names = [f"{stem}.{e}" for e in EXTENSIONS if f"{stem}.{e}" in digests]
@@ -125,8 +125,8 @@ def build(league: str, season: int, out: Path) -> None:
         new = signed(old)
         games = check(old, new)
         if not games:
-            return print(f"{league} {season} has its sign already", flush=True)
-        if (old["game_spread"] < 0).any():
+            names = []
+        elif (old["game_spread"] < 0).any():
             sys.exit(f"{league} {season} has the sign on some games only: look at it by hand")
         for n in names:
             if n.endswith(".parquet"):
@@ -138,12 +138,14 @@ def build(league: str, season: int, out: Path) -> None:
                 write_csv(src / n, out / n, old, new)
         files = {n: {"before": digests[n], "after": sha256(out / n)} for n in names}
         (out / SOURCES).write_text(json.dumps({"league": league, "season": season, "games": games, "files": files}))
-    print(f"{league} {season}: {games} games, {len(names)} files", flush=True)
+    print(
+        f"{league} {season}: {games} games, {len(names)} files" if games else f"{league} {season} has its sign already"
+    )
 
 
 def publish(league: str, season: int, folder: Path) -> None:
     if not (folder / SOURCES).exists():
-        return print(f"{league} {season}: nothing to publish", flush=True)
+        sys.exit(f"no {SOURCES} in {folder}: build the season again")
     built = json.loads((folder / SOURCES).read_text())
     if (built["league"], built["season"]) != (league, season):
         sys.exit(f"these files are {built['league']} {built['season']}")
@@ -157,6 +159,7 @@ def publish(league: str, season: int, folder: Path) -> None:
         sys.exit(f"published since the build, so not touched: {moved}")
     for n, v in built["files"].items():
         upload(folder / n, v["before"], TAGS[league])
+    print(f"{league} {season}: {len(built['files'])} files published")
 
 
 def stamp(league: str) -> None:

@@ -16,7 +16,7 @@ for league in leagues:
     elif asked == ["ends"]:
         seasons = (known[0], known[-1])
     else:
-        seasons = [int(s) for s in asked if int(s) in known]
+        seasons = sorted({int(s) for s in asked} & set(known))
     runs += [{"league": league, "season": s} for s in seasons]
 if not runs:
     sys.exit(f"no unsigned season among {asked}")

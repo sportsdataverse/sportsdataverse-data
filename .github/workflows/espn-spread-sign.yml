@@ -75,7 +75,7 @@ jobs:
         with:
           name: signed-${{ matrix.run.league }}-${{ matrix.run.season }}
           path: corrected
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 14
           overwrite: true
 
@@ -99,12 +99,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v8.1.0
-      # by pattern, because a season that has its sign already leaves no copy
       - uses: actions/download-artifact@v8
         with:
-          pattern: signed-${{ matrix.run.league }}-${{ matrix.run.season }}
+          name: signed-${{ matrix.run.league }}-${{ matrix.run.season }}
           path: corrected
-          merge-multiple: true
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -116,7 +114,8 @@ jobs:
 
   stamp:
     needs: [plan, publish]
-    if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+    # also when one season failed to publish, because the others changed the release
+    if: ${{ !cancelled() && needs.publish.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
