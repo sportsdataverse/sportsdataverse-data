@@ -49,7 +49,8 @@ refresh.
 | `ncaa_mfb` | `source_ncaa_mfb_pbp` | `ncaa-mfb-football-raw`, `mfb/raw/` (folder 2026 is season 2025) | the year they start |
 
 The source is a web page, so a row is a row of the page and every value is its text. Outer spaces are trimmed;
-spelling, inner spacing and order stay as printed. Two columns of the page are named after the teams: `team_1` and
+spelling, inner spacing and order stay as printed. A line break inside a cell is `\n`, as in any HTML page, however the
+file wrote it. Two columns of the page are named after the teams: `team_1` and
 `team_2` hold those names in page order, and `team_1_text` and `team_2_text` the cells. All columns are in
 `COLUMNS` in `ncaa_pages.py`.
 

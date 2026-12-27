@@ -34,6 +34,8 @@ from build import build_season, game_id, read_raw, source_season
 
 REPO = "sportsdataverse/sportsdataverse-data"
 MAX_GAME_LOSS = 0.25
+FILES_PER_CURL = 500  # takes seconds, so a curl that runs for CURL_SECONDS is stuck
+CURL_SECONDS = 180
 
 # source: (release tag, raw repo, game files, provider, league). A pattern's group is the season folder, or the
 # game id when `SCHEDULES` names the league folder whose schedule files give each game its season.
@@ -117,34 +119,41 @@ def matches_git(path, blob):
     return hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest() == blob
 
 
+def curl(repo, commit, files, raw_dir):
+    """Ask for `files` once, each to its own `.part`. Returns why some may be missing, for the log."""
+    config = "".join(f'url = "https://raw.githubusercontent.com/sportsdataverse/{repo}/{commit}/{f}"\noutput = "{raw_dir}/{f}.part"\n' for f in files)
+    command = ["curl", "-sSf", "--compressed", "-Z", "--parallel-max", "24", "--retry", "4", "--retry-all-errors", "--max-time", "120", "-K", "-"]
+    try:
+        done = subprocess.run(command, input=config.encode(), capture_output=True, timeout=CURL_SECONDS)
+    except subprocess.TimeoutExpired:  # curl can wait for the rest of the job on one transfer
+        return f"curl was stopped after {CURL_SECONDS} s"
+    return done.stderr.decode(errors="replace").strip()[-200:]
+
+
 def download(repo, commit, files, tree, raw_dir):
     """Download `files` into `raw_dir`; every one must match its git hash."""
-    todo = [f for f in files if not os.path.exists(f"{raw_dir}/{f}")]
-    for attempt in range(5):
+    todo, why = [f for f in files if not os.path.exists(f"{raw_dir}/{f}")], ""
+    for folder in {os.path.dirname(f) for f in todo}:
+        os.makedirs(f"{raw_dir}/{folder}", exist_ok=True)
+    for attempt in range(7):
         if not todo:
             return
         if attempt:
+            print(f"{len(todo)} files of {repo} are still missing: {why}", flush=True)
             time.sleep(10 * attempt)
-        for folder in {os.path.dirname(f) for f in todo}:
-            os.makedirs(f"{raw_dir}/{folder}", exist_ok=True)
-        config = "".join(
-            f'url = "https://raw.githubusercontent.com/sportsdataverse/{repo}/{commit}/{f}"\noutput = "{raw_dir}/{f}.part"\n' for f in todo
-        )
-        subprocess.run(
-            ["curl", "-sSf", "--compressed", "-Z", "--parallel-max", "24", "--retry", "4", "--retry-all-errors", "--max-time", "120", "-K", "-"],
-            input=config.encode(),
-            capture_output=True,
-        )
-        for f in todo:
-            part = f"{raw_dir}/{f}.part"
-            if os.path.exists(part):
-                if matches_git(part, tree[f]):
-                    os.rename(part, f"{raw_dir}/{f}")
-                else:
-                    os.remove(part)
+        for start in range(0, len(todo), FILES_PER_CURL):
+            batch = todo[start : start + FILES_PER_CURL]
+            why = curl(repo, commit, batch, raw_dir) or why
+            for f in batch:
+                part = f"{raw_dir}/{f}.part"
+                if os.path.exists(part):
+                    if matches_git(part, tree[f]):
+                        os.rename(part, f"{raw_dir}/{f}")
+                    else:
+                        os.remove(part)
         todo = [f for f in todo if not os.path.exists(f"{raw_dir}/{f}")]
     if todo:
-        raise RuntimeError(f"{len(todo)} of {len(files)} raw files did not download, e.g. {todo[:3]}")
+        raise RuntimeError(f"{len(todo)} of {len(files)} raw files did not download, e.g. {todo[:3]}: {why}")
 
 
 def seasons_of(source, commit, tree, raw_dir):

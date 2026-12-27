@@ -6,6 +6,7 @@ python -m unittest discover -s data-raw/source_pbp
 import json
 import pathlib
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -139,6 +140,26 @@ class SourcePbp(unittest.TestCase):
         cut = pathlib.Path(self.dir, "cut.json")
         cut.write_bytes(pathlib.Path(path).read_bytes()[:-1])
         self.assertFalse(refresh.matches_git(cut, blob))
+
+    def test_download_goes_on_after_a_stuck_curl(self):
+        real, calls = subprocess.run, []
+
+        def stuck_once(command, **kw):
+            calls.append(kw["timeout"])
+            if len(calls) == 1:
+                raise subprocess.TimeoutExpired(command, kw["timeout"])
+            return real(command, **kw)
+
+        files = self.files[:3]
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(refresh.subprocess, "run", stuck_once),
+            mock.patch.object(refresh.time, "sleep"),
+            mock.patch.object(refresh, "FILES_PER_CURL", 2),
+        ):
+            refresh.download(REPO, COMMIT, files, self.tree, folder)
+            self.assertTrue(all(pathlib.Path(folder, f).exists() for f in files))
+        self.assertEqual(calls, [refresh.CURL_SECONDS] * 3)  # the stuck batch of two, the other batch, then the two again
 
     def test_guard_names_games_that_vanish_or_shrink(self):
         old = refresh.plays_per_game(self.path)
