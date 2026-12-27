@@ -45,12 +45,12 @@ the live release list as authoritative.
   coaches and rosters (`data-raw/stats_season_type/`). By hand only, dry run by default.
 - `.github/workflows/ncaa-league-ratings.yml` builds `ncaa_{mbb,wbb}_rapm` with the producer repository's code and gates, then publishes the
   files of a build run you name. By hand only; the current season is republished weekly from the producer's server.
-- `.github/workflows/source-pbp.yml` refreshes the current season on the 12 `source_*_pbp` releases (play-by-play
+- `.github/workflows/source-pbp.yml` refreshes the current season on the 16 `source_*_pbp` releases (play-by-play
   exactly as each source supplies it) with `data-raw/source_pbp/`; see the README there before changing or re-running it.
 - `.github/workflows/college-tables.yml` builds the college adjusted rates, head coach and assistant coach releases (`data-raw/college_tables/`), then publishes the
   files of a build run you name. By hand only, once; the coach tables are CC BY-SA 4.0 (Wikipedia), so keep them apart from the CC BY 4.0 data.
-- `.github/workflows/source-pbp-ncaa.yml` builds the four `source_ncaa_*_pbp` releases from saved stats.ncaa.org pages (`data-raw/source_pbp/ncaa.py`),
-  then publishes the files of a build run you name. By hand only, once: they are not refreshed, and never request stats.ncaa.org for them.
+- `.github/workflows/source-pbp-ncaa.yml` made the first upload of the four `source_ncaa_*_pbp` releases from saved stats.ncaa.org pages
+  (`data-raw/source_pbp/ncaa.py`). By hand only; it refuses a release that exists. Never request stats.ncaa.org for them.
 
 **Releases hold the data.** Every processed dataset is a GitHub release tagged by dataset
 name; the CSV/RDS/Parquet/qs assets live there, not in the tree.

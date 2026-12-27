@@ -1,6 +1,6 @@
 # Builds the four `source_ncaa_*_pbp` releases, play-by-play exactly as stats.ncaa.org prints it, and publishes them
 # once, by hand only. Code and rules: data-raw/source_pbp/. Pages come from the raw repositories; nothing here
-# requests stats.ncaa.org.
+# requests stats.ncaa.org. The daily refresh of their current season is in source-pbp.yml.
 #
 # Two runs, so that what was looked at is what goes out:
 #   1. leave `publish_run` empty: every season is built, checked and kept with the run for 14 days. Nothing is uploaded.
