@@ -227,9 +227,9 @@ def wait_for_requests(needed: int = 60) -> None:
         time.sleep(120)
 
 
-def upload(path: Path, before: str) -> None:
+def upload(path: Path, before: str, tag: str | None = None) -> None:
     """Replace a released file, only while the release holds the checked one, or none after an upload that broke off."""
-    tag, want = tag_of(path.name), sha256(path)
+    tag, want = tag or tag_of(path.name), sha256(path)
     for attempt in range(5):
         wait_for_requests()
         released = released_digests(tag).get(path.name)
