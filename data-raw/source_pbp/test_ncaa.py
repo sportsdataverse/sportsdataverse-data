@@ -272,7 +272,7 @@ class Publish(unittest.TestCase):
         self.assertEqual(sorted(release.assets), ["manifest.json", "play_by_play_2013.parquet", "play_by_play_2014.parquet", "timestamp.json"])
         self.assertFalse(release.release["draft"])
         self.assertIn("Seasons 2013 to 2014, named by the year the season starts.", release.release["body"])
-        self.assertIn("pages saved by December 26, 2026", release.release["body"])
+        self.assertIn("refreshed daily", release.release["body"])
         with self.assertRaisesRegex(refresh.Refused, "already published"):
             self.publish(release)
 
@@ -326,6 +326,115 @@ class Publish(unittest.TestCase):
                 self.publish(FakeRelease(), built=changed(edit))
         with self.assertRaisesRegex(refresh.Refused, "but ncaa-mfb-football-raw has"):
             self.publish(FakeRelease(), expected=(2013, 2014, 2015))
+
+
+class LiveRelease:
+    """A published release held in a folder: the calls a refresh makes to read and swap its files."""
+
+    def __init__(self, folder):
+        self.folder, self.uploads, self.notes = pathlib.Path(folder), [], None
+
+    def live_release(self, tag):
+        return {}, {p.name: {"name": p.name, "digest": f"sha256:{refresh.sha256(p)}"} for p in self.folder.iterdir()}
+
+    def fetch_asset(self, asset, path):
+        shutil.copyfile(self.folder / asset["name"], path)
+
+    def replace_asset(self, tag, path):
+        self.uploads.append(pathlib.Path(path).name)
+        shutil.copyfile(path, self.folder / self.uploads[-1])
+
+    def run(self, *cmd, **_):
+        assert cmd[:3] == ("gh", "release", "edit")
+        self.notes = pathlib.Path(cmd[-1]).read_text()
+
+
+class Refresh(unittest.TestCase):
+    """The real football folder 2022 (season 2021) with one game saved, and later with a second one."""
+
+    PLAYS, EMPTY = "mfb/raw/2022/2082019.json.gz", "mfb/raw/2022/2083015.json.gz"
+    LATER = "mfb/raw/2027/6620120.json.gz"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = pathlib.Path(folder.name)
+        (self.dir / "live").mkdir()
+        self.release = LiveRelease(self.dir / "live")
+        self.saved = tree("ncaa_mfb")
+        # published so far: season 2021 with one game that has plays
+        start = {"source": "ncaa_mfb", "seasons_without_plays": [], "files": [], "column_types": {}, "mixed_columns": {}}
+        (self.dir / "live/manifest.json").write_text(
+            json.dumps(start | {"files": [{"season": 2020, "plays": 1, "games_without_plays": [], "file": "x"}]})
+        )
+        self.assertIn("[published]", self.refresh([self.PLAYS]))
+        self.release.uploads.clear()
+
+    def refresh(self, games, **options):
+        listing = {g: self.saved[g] for g in games}
+        real = {n: getattr(self.release, n) for n in ("live_release", "fetch_asset", "replace_asset", "run")}
+        with (
+            mock.patch.multiple(refresh, **real),
+            mock.patch.multiple(ncaa, head=lambda repo: COMMITS["ncaa_mfb"], list_commit=lambda repo, commit, work: (listing, "2026-12-27")),
+            mock.patch.object(ncaa, "release_notes", lambda source, manifest: json.dumps([f["season"] for f in manifest["files"]])),
+            # `download` runs curl through its own module, so only the release calls are replaced
+            tempfile.TemporaryDirectory() as work,
+            tempfile.TemporaryDirectory() as out,
+        ):
+            return ncaa.refresh_season("ncaa_mfb", work, out, **{"publish": True} | options)
+
+    def manifest(self):
+        return json.loads((self.dir / "live/manifest.json").read_text())
+
+    def test_nothing_happens_when_no_game_changed(self):
+        self.assertIn("no change", self.refresh([self.PLAYS]))
+        self.assertEqual(self.release.uploads, [])
+
+    def test_a_dry_run_uploads_nothing(self):
+        self.assertIn("[dry run, nothing uploaded]", self.refresh([self.PLAYS, self.EMPTY], publish=False))
+        self.assertEqual(self.release.uploads, [])
+
+    def test_a_new_game_without_plays_changes_the_manifest_only(self):
+        self.assertIn("file unchanged [published]", self.refresh([self.PLAYS, self.EMPTY]))
+        self.assertEqual(self.release.uploads, ["manifest.json"])
+        self.assertEqual(self.manifest()["files"][-1]["games_without_plays"], ["2083015"])
+
+    def test_a_new_season_starts_with_its_first_plays(self):
+        self.assertIn("ncaa_mfb 2026: 1 games, 224 plays (was not published yet)", self.refresh([self.PLAYS, self.LATER]))
+        self.assertEqual(self.release.uploads, ["play_by_play_2026.parquet", "timestamp.json", "manifest.json"])
+        self.assertEqual([f["season"] for f in self.manifest()["files"]], [2020, 2021, 2026])
+        self.assertEqual(self.release.notes, "[2020, 2021, 2026]")
+        self.release.uploads.clear()
+        with self.assertRaisesRegex(refresh.Refused, "no games for 2026"):
+            self.refresh([self.PLAYS])
+        self.assertEqual(self.release.uploads, [])
+
+    def test_a_new_season_without_plays_waits(self):
+        self.saved["mfb/raw/2023/2083015.json.gz"] = self.saved[self.EMPTY]
+        with mock.patch.object(ncaa, "download", lambda repo, commit, files, listing, raw: self.save_empty(raw, files)):
+            self.assertIn("2022: 1 games saved, no plays yet", self.refresh([self.PLAYS, "mfb/raw/2023/2083015.json.gz"]))
+        self.assertEqual(self.release.uploads, [])
+
+    def save_empty(self, raw, files):
+        """The empty 2022 page, standing in for the first game of a new season."""
+        refresh.download("ncaa-mfb-football-raw", COMMITS["ncaa_mfb"], [self.EMPTY], self.saved, raw)
+        pathlib.Path(raw, files[0]).parent.mkdir(parents=True)
+        shutil.copyfile(pathlib.Path(raw, self.EMPTY), pathlib.Path(raw, files[0]))
+
+    def test_a_vanished_game_is_refused(self):
+        with self.assertRaisesRegex(refresh.Refused, "no longer hold any plays"):
+            self.refresh([self.EMPTY])
+        other = "mfb/raw/2022/6620120.json.gz"  # another game's page in place of the published one
+        self.saved[other] = self.saved[self.LATER]
+        with mock.patch.object(ncaa, "download", lambda repo, commit, files, listing, raw: self.save_other(raw, other)):
+            with self.assertRaisesRegex(refresh.Refused, "1 published games are gone or lost plays, e.g. .'2082019"):
+                self.refresh([other])
+        self.assertEqual(self.release.uploads, [])
+
+    def save_other(self, raw, path):
+        refresh.download("ncaa-mfb-football-raw", COMMITS["ncaa_mfb"], [self.LATER], self.saved, raw)
+        pathlib.Path(raw, path).parent.mkdir(parents=True)
+        shutil.copyfile(pathlib.Path(raw, self.LATER), pathlib.Path(raw, path))
 
 
 if __name__ == "__main__":
