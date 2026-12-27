@@ -44,6 +44,7 @@ jobs:
           # a pull request builds one season, with team ids to fill in and an own goal to read again
           LEAGUE: ${{ inputs.league || 'wbb' }}
           SEASONS: ${{ inputs.seasons || '2025' }}
+          TEAMS: ${{ inputs.teams }}
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'PY'
           import json, os, sys
@@ -54,7 +55,9 @@ jobs:
               sys.exit("give seasons from 2010 to 2026, or all")
           leagues = ["mbb", "wbb"] if league == "all" else [league]
           print("leagues=" + json.dumps(leagues))
-          print("runs=" + json.dumps([{"league": lg, "season": int(s)} for s in seasons for lg in leagues]))
+          if os.environ["TEAMS"] == "true":
+              seasons = [*seasons, "teams"]  # the released team list, built and published like a season
+          print("runs=" + json.dumps([{"league": lg, "season": s} for s in seasons for lg in leagues]))
           PY
 
   build:
@@ -135,36 +138,6 @@ jobs:
         run: |
           uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_possessions/requirements.txt \
             python data-raw/ncaa_possessions/recount.py "$LEAGUE" "$SEASON" --publish recounted
-
-  # a dry run builds the team lists and stops there
-  teams:
-    needs: plan
-    if: github.event_name == 'workflow_dispatch' && inputs.teams
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    strategy:
-      matrix:
-        league: ${{ fromJSON(needs.plan.outputs.leagues) }}
-    name: team list ${{ matrix.league }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@v8.1.0
-      - name: Add the team seasons
-        env:
-          GH_TOKEN: ${{ github.token }}
-          LEAGUE: ${{ matrix.league }}
-          PUBLISH: ${{ inputs.dry_run == false }}
-        run: |
-          run() {
-            uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_possessions/requirements.txt \
-              python data-raw/ncaa_possessions/recount.py "$LEAGUE" --teams "$@"
-          }
-          run --build teams
-          if [ "$PUBLISH" = true ]; then run --publish teams; fi
 
   stamp:
     needs: [plan, publish]

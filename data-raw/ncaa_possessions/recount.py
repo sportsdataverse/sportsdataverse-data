@@ -11,8 +11,8 @@ released numbers. `--publish` uploads the files, each only while the release sti
 
     python recount.py mbb 2015 --build recounted      # uploads nothing
     python recount.py mbb 2015 --publish recounted
-    python recount.py mbb --teams --build teams       # the 17 team seasons in the released team list
-    python recount.py mbb --teams --publish teams
+    python recount.py mbb teams --build teams         # the 17 team seasons in the released team list
+    python recount.py mbb teams --publish teams
     python recount.py mbb --stamp                     # after the last season: refresh the releases' timestamps
 """
 
@@ -44,8 +44,9 @@ COUNTED = ("possessions", "matchup_stints", "pbp")
 BOXES = ("team_box", "player_box")
 #: what each file was built from, kept beside the new files
 SOURCES = "sources.json"
-#: the released list of the ESPN team of each stats.ncaa.org team season
+#: the released list of the ESPN team of each stats.ncaa.org team season, built and published in place of a season
 TEAM_LIST = "ncaa_espn_team_crosswalk"
+TEAMS = "teams"
 #: the team seasons that sportsdataverse-py had no id for before #2148, by the name on the page: the stats.ncaa.org id
 #: (a new one every season) and the ESPN id
 TEAM_IDS: dict[tuple[str, int], dict[str, tuple[str, str]]] = {
@@ -369,12 +370,12 @@ def build_teams(league: str, out: Path, keep: Path | None) -> None:
     new.write_csv(out / names[1])
     print(f"{league}: {old.height} -> {new.height} team seasons")
     made = {n: {"tag": tag, "before": digests[n], "after": sha256(out / n)} for n in names}
-    (out / SOURCES).write_text(json.dumps({"league": league, "season": None, "files": made}))
+    (out / SOURCES).write_text(json.dumps({"league": league, "season": TEAMS, "files": made}))
 
 
-def publish(league: str, season: int | None, folder: Path) -> None:
+def publish(league: str, season: str, folder: Path) -> None:
     built = json.loads((folder / SOURCES).read_text())
-    if (built["league"], built["season"]) != (league, season):
+    if (built["league"], str(built["season"])) != (league, season):
         fail(f"these files are {built['league']} {built['season']}")
     made = built["files"]
     if wrong := [n for n, v in made.items() if sha256(folder / n) != v["after"]]:
@@ -391,23 +392,22 @@ def publish(league: str, season: int | None, folder: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("league", choices=("mbb", "wbb"))
-    parser.add_argument("season", type=int, nargs="?", choices=SEASONS)
+    parser.add_argument("season", nargs="?", choices=(*map(str, SEASONS), TEAMS), help="`teams` is the team list")
     parser.add_argument("--build", type=Path, metavar="FOLDER", help="recount a season into FOLDER")
     parser.add_argument("--keep", type=Path, metavar="FOLDER", help="with --build: copy the parquet files it replaces")
     parser.add_argument("--publish", type=Path, metavar="FOLDER", help="upload the season's files from FOLDER")
-    parser.add_argument("--teams", action="store_true", help="the team list instead of a season")
     parser.add_argument("--stamp", action="store_true", help="refresh the releases' timestamps")
     args = parser.parse_args()
     if args.stamp:
         stamp(args.league, (*BOXES, *COUNTED))
-    elif args.teams and args.build:
+    elif args.season == TEAMS and args.build:
         build_teams(args.league, args.build, args.keep)
     elif args.season and args.build:
-        build(args.league, args.season, args.build, args.keep)
-    elif (args.teams or args.season) and args.publish:
+        build(args.league, int(args.season), args.build, args.keep)
+    elif args.season and args.publish:
         publish(args.league, args.season, args.publish)
     else:
-        parser.error("give a season or --teams with --build or --publish, or --stamp")
+        parser.error("give a season or `teams` with --build or --publish, or --stamp")
 
 
 if __name__ == "__main__":
