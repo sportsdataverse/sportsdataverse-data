@@ -1,0 +1,95 @@
+# Builds the college basketball adjusted rates, head coach and assistant coach releases, and the corrected NHL impact
+# settings file, and publishes them once, by hand only. Code, checks and release notes: data-raw/college_tables/.
+#
+# Two runs, so that what was looked at is what goes out:
+#   1. leave `publish_run` empty: the set is built, checked and kept with the run for 14 days. Nothing is uploaded.
+#   2. run again with that run's id as `publish_run` to upload its files. A release that is already public is refused.
+#      A run that stopped halfway leaves a draft: run it again.
+# The adjusted rates are 96 files, about 400 of the job token's 1,000 API requests an hour. The other sets are 2 to 12.
+name: College tables
+run-name: ${{ inputs.publish_run && 'publish' || 'build' }} ${{ inputs.set || 'pull request' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      set:
+        description: "What to build or publish"
+        type: choice
+        options: [adjusted_breakdowns, head_coaches, assistant_coaches, nhl_constants, nba_coaches_note]
+      publish_run:
+        description: "Id of the build run whose files to publish (empty: build only)"
+        default: ''
+  pull_request:
+    paths: ['data-raw/college_tables/**', '.github/workflows/college-tables.yml']
+
+permissions:
+  contents: read
+
+env:
+  PYTHON: uv run --no-project --python 3.13 --with-requirements data-raw/college_tables/requirements.txt
+
+jobs:
+  build:
+    if: ${{ !inputs.publish_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ${{ fromJSON(inputs.set && format('["{0}"]', inputs.set) || '["adjusted_breakdowns","head_coaches","assistant_coaches"]') }}
+    name: build ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Test
+        run: cd data-raw/college_tables && $PYTHON_HERE --with pytest pytest -q test_college_tables.py
+        env:
+          PYTHON_HERE: uv run --no-project --python 3.13 --with-requirements requirements.txt
+      - name: Build and check
+        env:
+          SET: ${{ matrix.set }}
+        run: $PYTHON python data-raw/college_tables/publish.py build "$SET" --out built
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.set }}
+          path: built
+          if-no-files-found: ${{ matrix.set == 'nba_coaches_note' && 'ignore' || 'error' }}
+          retention-days: 14
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_run && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: college-tables-publish
+    steps:
+      - name: Check that the run is a finished build of this workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.publish_run }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          got=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '"\(.event) \(.conclusion) \(.head_branch) \(.path)"')
+          echo "$got"
+          [ "$got" = "workflow_dispatch success main .github/workflows/college-tables.yml" ]
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - if: inputs.set != 'nba_coaches_note'
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.set }}
+          path: built
+          run-id: ${{ inputs.publish_run }}
+          github-token: ${{ github.token }}
+      - name: Check again and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SET: ${{ inputs.set }}
+        run: $PYTHON python data-raw/college_tables/publish.py publish "$SET" --built built

@@ -1,0 +1,188 @@
+"""Run from this folder: ``pytest test_college_tables.py``. The infoboxes are cut from real articles."""
+
+import assistants
+import polars as pl
+import publish
+import pytest
+
+# The 2018-19 Fordham men
+FORDHAM = """{{short description|American college basketball season}}
+{{Infobox NCAA team season
+  |mode=Basketball
+  |team=Fordham Rams
+  |head_coach=[[Jeff Neubauer]]
+  |hc_year = 4th
+  |assoc_coach= Rodney Crawford
+  |asst_coach1=Ali Ton
+  |asst_coach2=Michael DePaoli
+  |asst_coach3=
+  |stadium= [[Rose Hill Gymnasium]]
+}}
+{{2018–19 Atlantic 10 men's basketball standings}}
+The '''2018–19 Fordham Rams men's basketball team''' represented [[Fordham University]]"""
+
+
+def test_an_empty_field_does_not_take_the_next_line():
+    box = assistants.infobox(FORDHAM)
+    assert (box["assoc_coach"], box["asst_coach1"], box["asst_coach2"]) == (
+        "Rodney Crawford",
+        "Ali Ton",
+        "Michael DePaoli",
+    )
+    assert "asst_coach3" not in box
+    assert not assistants.is_womens(FORDHAM)
+
+
+@pytest.mark.parametrize(
+    ("value", "want"),
+    [
+        ("[[T. J. Sorrentine]]", [("T. J. Sorrentine", None, "T. J. Sorrentine")]),
+        (
+            "[[Joe Dooley (basketball)|Joe Dooley]] (10th Season)",
+            [("Joe Dooley", "10th Season", "Joe Dooley (basketball)")],
+        ),
+        ("Phil Martelli, Jr.", [("Phil Martelli, Jr.", None, None)]),
+        (
+            '[[Bubba Wells|Charles "Bubba" Wells]]<br>Mike Waldo<br />Troy Pierce',
+            [('Charles "Bubba" Wells', None, "Bubba Wells"), ("Mike Waldo", None, None), ("Troy Pierce", None, None)],
+        ),
+        ("Jeff Linder<br />(taking leave of absence)", [("Jeff Linder", "taking leave of absence", None)]),
+        (
+            'Kaci Bailey<ref name="New UCA coaches 2013">{{cite web|url=http://x|title=y}}</ref>',
+            [("Kaci Bailey", None, None)],
+        ),
+        ("Vacant", []),
+    ],
+)
+def test_people(value, want):
+    assert assistants.people(value) == want
+
+
+def coaches(kind: str) -> pl.DataFrame:
+    path = publish.HERE / f"{kind}.csv.gz"
+    return pl.read_csv(path, try_parse_dates=True, schema_overrides={"coach_id": pl.String})
+
+
+@pytest.mark.parametrize("league", publish.LEAGUES)
+def test_the_committed_tables_pass_and_a_broken_one_does_not(league):
+    head = coaches("head_coaches").filter(league=league).drop("league")
+    publish.check_head_coaches(head, league)
+    with pytest.raises(SystemExit, match="wins and losses"):
+        publish.check_head_coaches(head.with_columns(wins=pl.col("wins") + 1), league)
+    with pytest.raises(SystemExit, match="spell listed twice"):
+        publish.check_head_coaches(pl.concat([head, head.head(1)]), league)
+
+    staff = coaches("assistant_coaches").filter(league=league).drop("league")
+    publish.check_assistants(staff, league)
+    with pytest.raises(SystemExit, match="the license"):
+        publish.check_assistants(staff.with_columns(license=pl.lit("CC BY 4.0")), league)
+    with pytest.raises(SystemExit, match="listed twice on a team"):
+        publish.check_assistants(pl.concat([staff, staff.head(1)]), league)
+
+
+def test_the_nhl_file_must_have_the_wider_range():
+    manifest = {"files": {publish.NHL_FILE: "old", "nhl_in_game_wp.json": "kept"}}
+    files = publish.nhl_files(manifest)
+    new = publish.json.loads(files[publish.NHL_FILE])
+    assert publish.json.loads(files[publish.NHL_MANIFEST])["files"]["nhl_in_game_wp.json"] == "kept"
+    publish.check_nhl(files, new)
+    new["constants"]["nhl"]["rapm_lambda_grid"] = [10.0, 5000.0]
+    narrow = (publish.json.dumps(new) + "\n").encode()
+    with pytest.raises(SystemExit, match="wider penalty range"):
+        publish.check_nhl({**files, publish.NHL_FILE: narrow}, new)
+
+
+class FakeGitHub:
+    """Just enough of the release API to run a publish, stop it, and run it again."""
+
+    def __init__(self, stop_after: int | None = None):
+        self.releases: list[dict] = []
+        self.stop_after = stop_after
+        self.uploads: list[str] = []
+
+    def find(self, tag):
+        return next(r for r in self.releases if r["tag_name"] == tag)
+
+    def __call__(self, args):
+        if args[:2] == ["release", "upload"]:
+            if self.stop_after is not None and len(self.uploads) >= self.stop_after:
+                raise publish._GhCliError("stopped", "HTTP 500")
+            path = publish.Path(args[3])
+            release = self.find(args[2])
+            release["assets"] = [a for a in release["assets"] if a["name"] != path.name]
+            digest = "sha256:" + publish.sha256(path.read_bytes())
+            release["assets"].append({"name": path.name, "digest": digest, "state": "uploaded"})
+            self.uploads.append(path.name)
+            return ""
+        path = args[1]
+        if "/tags/" in path:
+            tag = path.rsplit("/", 1)[1]
+            live = [r for r in self.releases if r["tag_name"] == tag and not r["draft"]]
+            if not live:
+                raise publish._GhCliError("missing", "HTTP 404")
+            return publish.json.dumps(live[0])
+        if "?per_page" in path and "/assets" not in path:
+            return publish.json.dumps(self.releases if path.endswith("page=1") else [])
+        if "/assets?" in path:
+            return publish.json.dumps(self.releases[int(path.split("/")[-2])]["assets"])
+        if "PATCH" in args:
+            self.releases[int(path.rsplit("/", 1)[1])]["draft"] = False
+            return ""
+        tag = next(a for a in args if a.startswith("tag_name=")).removeprefix("tag_name=")
+        self.releases.append({"id": len(self.releases), "tag_name": tag, "draft": True, "assets": []})
+        return publish.json.dumps(self.releases[-1])
+
+
+@pytest.fixture
+def built(tmp_path):
+    publish.TABLES["head_coaches"](tmp_path)
+    return tmp_path
+
+
+def test_a_stopped_publish_stays_a_draft_and_goes_on(built, monkeypatch):
+    monkeypatch.setattr(publish.time, "sleep", lambda _: None)
+    hub = FakeGitHub(stop_after=2)
+    monkeypatch.setattr(publish, "_invoke_gh", hub)
+    with pytest.raises(publish._GhCliError):
+        publish.publish_tables("head_coaches", built)
+    assert [r["draft"] for r in hub.releases] == [True]
+
+    hub.stop_after = None
+    publish.publish_tables("head_coaches", built)
+    assert [(r["tag_name"], r["draft"]) for r in hub.releases] == [
+        ("mbb_head_coaches", False),
+        ("wbb_head_coaches", False),
+    ]
+    assert hub.uploads.count("mbb_head_coaches.csv") == 1
+    with pytest.raises(SystemExit, match="already released"):
+        publish.publish_tables("head_coaches", built)
+
+
+def test_a_csv_that_differs_is_found(built):
+    path = built / "mbb_head_coaches" / "mbb_head_coaches.csv"
+    path.write_text(path.read_text().replace("Jeff Lebo", "Jeff Lebow", 1))
+    with pytest.raises(SystemExit, match="the csv and the parquet differ"):
+        publish.recheck("head_coaches", "mbb", built / "mbb_head_coaches")
+
+
+def test_a_stopped_nhl_upload_goes_on(tmp_path, monkeypatch):
+    files = publish.nhl_files({"files": {publish.NHL_FILE: "old"}})
+    for name, data in files.items():
+        (tmp_path / name).write_bytes(data)
+    monkeypatch.setattr(publish.time, "sleep", lambda _: None)
+    hub = FakeGitHub(stop_after=1)
+    assets = [{"name": n, "digest": f"sha256:{h}", "state": "uploaded"} for n, h in publish.NHL_OLD.items()]
+    assets.append({"name": "xg_model_5v5.json", "digest": "sha256:kept", "state": "uploaded"})
+    hub.releases.append({"id": 0, "tag_name": publish.NHL_TAG, "draft": False, "assets": assets})
+    monkeypatch.setattr(publish, "_invoke_gh", hub)
+    with pytest.raises(publish._GhCliError):
+        publish.publish_nhl(tmp_path)
+    hub.stop_after = None
+    publish.publish_nhl(tmp_path)
+    assert hub.uploads[:2] == [publish.NHL_FILE, publish.NHL_MANIFEST]
+    assert {n for n in hub.uploads if not n.startswith("timestamp")} == set(publish.NHL_OLD)
+
+    hub.releases[0]["assets"][-1]["digest"] = "sha256:other"
+    hub.releases[0]["assets"] = [a if a["name"] != publish.NHL_FILE else {**a, "digest": "sha256:x"} for a in assets]
+    with pytest.raises(SystemExit, match="neither the old file nor the new one"):
+        publish.publish_nhl(tmp_path)

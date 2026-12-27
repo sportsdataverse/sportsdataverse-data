@@ -43,6 +43,8 @@ the live release list as authoritative.
   files of a build run you name. By hand only; the current season is republished weekly from the producer's server.
 - `.github/workflows/source-pbp.yml` refreshes the current season on the 12 `source_*_pbp` releases (play-by-play
   exactly as each source supplies it) with `data-raw/source_pbp/`; see the README there before changing or re-running it.
+- `.github/workflows/college-tables.yml` builds the college adjusted rates, head coach and assistant coach releases (`data-raw/college_tables/`), then publishes the
+  files of a build run you name. By hand only, once; the coach tables are CC BY-SA 4.0 (Wikipedia), so keep them apart from the CC BY 4.0 data.
 - `.github/workflows/source-pbp-ncaa.yml` builds the four `source_ncaa_*_pbp` releases from saved stats.ncaa.org pages (`data-raw/source_pbp/ncaa.py`),
   then publishes the files of a build run you name. By hand only, once: they are not refreshed, and never request stats.ncaa.org for them.
 
