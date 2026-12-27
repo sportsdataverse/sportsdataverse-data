@@ -1,0 +1,190 @@
+# Recounts the possessions in the released NCAA basketball play-by-play, possessions and matchup stints of 2010 to 2026,
+# and fills in the team ids of 17 team seasons. Code: data-raw/ncaa_possessions/. By hand only, and a dry run unless
+# `dry_run` is unticked. Run it once per season: a recounted season no longer passes the first check.
+name: NCAA possessions
+
+on:
+  workflow_dispatch:
+    inputs:
+      league:
+        description: "League"
+        type: choice
+        default: all
+        options: [all, mbb, wbb]
+      seasons:
+        description: "Seasons, space separated (2012 2025), or `all`"
+        default: all
+      teams:
+        description: "Also add the 17 team seasons to the released team lists"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Build and check only, upload nothing"
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - data-raw/ncaa_possessions/**
+      - data-raw/ncaa_swapped_scores/fix_scores.py
+      - .github/workflows/ncaa-possessions.yml
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runs: ${{ steps.plan.outputs.runs }}
+      leagues: ${{ steps.plan.outputs.leagues }}
+    steps:
+      - id: plan
+        env:
+          # a pull request builds one season, with team ids to fill in and an own goal to read again
+          LEAGUE: ${{ inputs.league || 'wbb' }}
+          SEASONS: ${{ inputs.seasons || '2025' }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json, os, sys
+          asked, league = os.environ["SEASONS"].split(), os.environ["LEAGUE"]
+          known = [str(s) for s in range(2010, 2027)]
+          seasons = known if asked == ["all"] else asked
+          if not seasons or not set(seasons) <= set(known):
+              sys.exit("give seasons from 2010 to 2026, or all")
+          leagues = ["mbb", "wbb"] if league == "all" else [league]
+          print("leagues=" + json.dumps(leagues))
+          print("runs=" + json.dumps([{"league": lg, "season": int(s)} for s in seasons for lg in leagues]))
+          PY
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
+    name: build ${{ matrix.run.league }} ${{ matrix.run.season }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Recount and check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.run.league }}
+          SEASON: ${{ matrix.run.season }}
+        run: |
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_possessions/requirements.txt \
+            python data-raw/ncaa_possessions/recount.py "$LEAGUE" "$SEASON" --build recounted --keep released
+      # Replacing a release file deletes it first. If an upload breaks off there, re-run the failed publish job: it
+      # takes the file from this copy.
+      - if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+        uses: actions/upload-artifact@v7
+        with:
+          name: recounted-${{ matrix.run.league }}-${{ matrix.run.season }}
+          path: recounted
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+          overwrite: true
+      # the parquet files as they were, to put back by hand
+      - if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+        uses: actions/upload-artifact@v7
+        with:
+          name: released-${{ matrix.run.league }}-${{ matrix.run.season }}-${{ github.run_attempt }}
+          path: released
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
+  # starts only when every season asked for was recounted
+  publish:
+    needs: [plan, build]
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    concurrency:
+      group: ncaa-possessions-${{ matrix.run.league }}-${{ matrix.run.season }}
+    strategy:
+      fail-fast: false
+      # a file spends about five of the job token's 1,000 API requests an hour
+      max-parallel: 4
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
+    name: publish ${{ matrix.run.league }} ${{ matrix.run.season }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: actions/download-artifact@v8
+        with:
+          name: recounted-${{ matrix.run.league }}-${{ matrix.run.season }}
+          path: recounted
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.run.league }}
+          SEASON: ${{ matrix.run.season }}
+        run: |
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_possessions/requirements.txt \
+            python data-raw/ncaa_possessions/recount.py "$LEAGUE" "$SEASON" --publish recounted
+
+  # a dry run builds the team lists and stops there
+  teams:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && inputs.teams
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        league: ${{ fromJSON(needs.plan.outputs.leagues) }}
+    name: team list ${{ matrix.league }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Add the team seasons
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.league }}
+          PUBLISH: ${{ inputs.dry_run == false }}
+        run: |
+          run() {
+            uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_possessions/requirements.txt \
+              python data-raw/ncaa_possessions/recount.py "$LEAGUE" --teams "$@"
+          }
+          run --build teams
+          if [ "$PUBLISH" = true ]; then run --publish teams; fi
+
+  stamp:
+    needs: [plan, publish]
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        league: ${{ fromJSON(needs.plan.outputs.leagues) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Refresh the releases' timestamps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.league }}
+        run: |
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_possessions/requirements.txt \
+            python data-raw/ncaa_possessions/recount.py "$LEAGUE" --stamp
