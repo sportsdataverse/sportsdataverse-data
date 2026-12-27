@@ -1,0 +1,164 @@
+# Fills in the ESPN game ids that the released NCAA basketball play-by-play, possessions, shots and box score files lack
+# for 606 games ESPN has. Code, games and checksums: data-raw/ncaa_espn_game_ids/. By hand only, and a dry run unless
+# `dry_run` is unticked. A season that already has the ids is left alone.
+name: NCAA ESPN game ids
+
+on:
+  workflow_dispatch:
+    inputs:
+      league:
+        description: "League"
+        type: choice
+        default: all
+        options: [all, mbb, wbb]
+      seasons:
+        description: "Seasons, space separated (2015 2025), or `all`"
+        default: all
+      dry_run:
+        description: "Build and check only, upload nothing"
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - data-raw/ncaa_espn_game_ids/**
+      - data-raw/ncaa_swapped_scores/fix_scores.py
+      - .github/workflows/ncaa-espn-game-ids.yml
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runs: ${{ steps.plan.outputs.runs }}
+      leagues: ${{ steps.plan.outputs.leagues }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          # a pull request builds a season without shot locations and the one most games are missing from
+          LEAGUE: ${{ inputs.league || 'wbb' }}
+          SEASONS: ${{ inputs.seasons || '2011 2025' }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import csv, json, os, sys
+          with open("data-raw/ncaa_espn_game_ids/games.csv", newline="") as fh:
+              known = sorted({(int(r["season"]), r["league"]) for r in csv.DictReader(fh)})
+          asked, league = os.environ["SEASONS"].split(), os.environ["LEAGUE"]
+          runs = [
+              {"league": lg, "season": s}
+              for s, lg in known
+              if league in ("all", lg) and (asked == ["all"] or str(s) in asked)
+          ]
+          if not runs:
+              sys.exit("no game to fill in for the seasons asked for")
+          print("leagues=" + json.dumps(sorted({r["league"] for r in runs})))
+          print("runs=" + json.dumps(runs))
+          PY
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
+    name: build ${{ matrix.run.league }} ${{ matrix.run.season }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Fill in and check
+        env:
+          LEAGUE: ${{ matrix.run.league }}
+          SEASON: ${{ matrix.run.season }}
+        run: |
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_espn_game_ids/requirements.txt \
+            python data-raw/ncaa_espn_game_ids/fix_ids.py "$LEAGUE" "$SEASON" --build filled --keep released
+      # Replacing a release file deletes it first. If an upload breaks off there, re-run the failed publish job: it
+      # takes the file from this copy.
+      - if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+        uses: actions/upload-artifact@v7
+        with:
+          name: filled-${{ matrix.run.league }}-${{ matrix.run.season }}
+          path: filled
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 14
+          overwrite: true
+      # the files as they were, to put back by hand; `overwrite` stays off so that a re-run cannot replace them
+      - if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+        uses: actions/upload-artifact@v7
+        with:
+          name: released-${{ matrix.run.league }}-${{ matrix.run.season }}-${{ github.run_attempt }}
+          path: released
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 90
+
+  # starts only when every season asked for was rebuilt to the checked bytes
+  publish:
+    needs: [plan, build]
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    concurrency:
+      group: ncaa-espn-game-ids-${{ matrix.run.league }}-${{ matrix.run.season }}
+    strategy:
+      fail-fast: false
+      # a file spends about five of the job token's 1,000 API requests an hour
+      max-parallel: 4
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
+    name: publish ${{ matrix.run.league }} ${{ matrix.run.season }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      # by pattern, because a season that already had the ids leaves no copy
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: filled-${{ matrix.run.league }}-${{ matrix.run.season }}
+          path: filled
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.run.league }}
+          SEASON: ${{ matrix.run.season }}
+        run: |
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_espn_game_ids/requirements.txt \
+            python data-raw/ncaa_espn_game_ids/fix_ids.py "$LEAGUE" "$SEASON" --publish filled
+
+  stamp:
+    needs: [plan, publish]
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        league: ${{ fromJSON(needs.plan.outputs.leagues) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Refresh the releases' timestamps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.league }}
+        run: |
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_espn_game_ids/requirements.txt \
+            python data-raw/ncaa_espn_game_ids/fix_ids.py "$LEAGUE" --stamp

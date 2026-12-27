@@ -1141,6 +1141,7 @@ Most releases are built in the producer repositories listed under
 | `game-locations.yml` | Builds the `game_locations` release with sportsdataverse-py                                                       |
 | `blended-rating.yml` | Builds the blended college rating releases with sportsdataverse-py                                                |
 | `ncaa-swapped-scores.yml` | Corrects the NCAA basketball games whose two scores were published the wrong way round ([what changed](data-raw/ncaa_swapped_scores/README.md)) |
+| `ncaa-espn-game-ids.yml` | Fills in the ESPN game ids that NCAA basketball files lacked ([what changed](data-raw/ncaa_espn_game_ids/README.md)) |
 | `source-pbp.yml`     | Refreshes the current season of the `source_*_pbp` releases ([how they are built](data-raw/source_pbp/README.md)) |
 | `source-pbp-ncaa.yml` | Builds, then publishes once, the `source_ncaa_*_pbp` releases from saved stats.ncaa.org pages ([how they are built](data-raw/source_pbp/README.md)) |
 | `cran-checks.yaml`   | Reads the CRAN status of the R packages                                                                           |
