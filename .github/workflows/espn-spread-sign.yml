@@ -1,0 +1,138 @@
+# Gives `game_spread` its sign in the released ESPN basketball play-by-play of the seasons that were published without
+# it. Code and checks: data-raw/espn_spread_sign/. By hand only, and a dry run unless `dry_run` is unticked. A season
+# that has its sign already is left alone.
+name: ESPN spread sign
+
+on:
+  workflow_dispatch:
+    inputs:
+      league:
+        description: "League"
+        type: choice
+        default: all
+        options: [all, nba, wnba, mbb, wbb]
+      seasons:
+        description: "Seasons, space separated (2015 2019), or `all`"
+        default: all
+      dry_run:
+        description: "Build and check only, upload nothing"
+        type: boolean
+        default: true
+  pull_request:
+    paths: ['data-raw/espn_spread_sign/**', '.github/workflows/espn-spread-sign.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: espn-spread-sign-${{ github.ref }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runs: ${{ steps.plan.outputs.runs }}
+      leagues: ${{ steps.plan.outputs.leagues }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          # a pull request builds the first and last season of each league and publishes nothing
+          LEAGUE: ${{ inputs.league || 'all' }}
+          SEASONS: ${{ inputs.seasons || 'ends' }}
+        run: python3 data-raw/espn_spread_sign/plan.py >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
+    name: build ${{ matrix.run.league }} ${{ matrix.run.season }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Correct and check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.run.league }}
+          SEASON: ${{ matrix.run.season }}
+        run: |
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
+            python data-raw/espn_spread_sign/fix_sign.py "$LEAGUE" "$SEASON" --build corrected
+      # Replacing a release file deletes it first. If an upload breaks off there, re-run the failed publish job: it
+      # takes the file from this copy.
+      - if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+        uses: actions/upload-artifact@v7
+        with:
+          name: signed-${{ matrix.run.league }}-${{ matrix.run.season }}
+          path: corrected
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
+
+  # starts only when every season asked for was built and checked
+  publish:
+    needs: [plan, build]
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      # a file spends about five of the job token's 1,000 API requests an hour
+      max-parallel: 4
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
+    name: publish ${{ matrix.run.league }} ${{ matrix.run.season }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      # by pattern, because a season that has its sign already leaves no copy
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: signed-${{ matrix.run.league }}-${{ matrix.run.season }}
+          path: corrected
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.run.league }}
+          SEASON: ${{ matrix.run.season }}
+        run: |
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
+            python data-raw/espn_spread_sign/fix_sign.py "$LEAGUE" "$SEASON" --publish corrected
+
+  stamp:
+    needs: [plan, publish]
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        league: ${{ fromJSON(needs.plan.outputs.leagues) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Refresh the release's timestamps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.league }}
+        run: |
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
+            python data-raw/espn_spread_sign/fix_sign.py "$LEAGUE" --stamp

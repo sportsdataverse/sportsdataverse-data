@@ -33,6 +33,8 @@ the live release list as authoritative.
 - `.github/workflows/ncaa-swapped-scores.yml` corrects the games whose two scores were published swapped in
   `ncaa_{mbb,wbb}_pbp`, `_schedule`, `_possessions` and `_matchup_stints` (`data-raw/ncaa_swapped_scores/`). By hand only, dry run by
   default; it uploads only the files whose bytes are in its manifest.
+- `.github/workflows/espn-spread-sign.yml` gives `game_spread` its sign in the ESPN basketball play-by-play seasons published without it
+  (`data-raw/espn_spread_sign/`). By hand only, dry run by default.
 - `.github/workflows/ncaa-league-ratings.yml` builds `ncaa_{mbb,wbb}_rapm` with the producer repository's code and gates, then publishes the
   files of a build run you name. By hand only; the current season is republished weekly from the producer's server.
 - `.github/workflows/source-pbp.yml` refreshes the current season on the 12 `source_*_pbp` releases (play-by-play
