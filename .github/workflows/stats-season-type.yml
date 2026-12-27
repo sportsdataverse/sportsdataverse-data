@@ -1,0 +1,80 @@
+# Blanks `season_type` in the released NBA and WNBA Stats coaches and rosters files of past seasons, where it holds the
+# team's id. Code and checks: data-raw/stats_season_type/. By hand only, and a dry run unless `dry_run` is unticked. A
+# season that is blank already is left alone.
+name: Stats season type
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and check only, upload nothing"
+        type: boolean
+        default: true
+  pull_request:
+    paths: ['data-raw/stats_season_type/**', '.github/workflows/stats-season-type.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stats-season-type-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Correct and check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for tag in nba_stats_coaches nba_stats_rosters wnba_stats_coaches wnba_stats_rosters; do
+            uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
+              python data-raw/stats_season_type/fix_season_type.py "$tag" --build "corrected/$tag"
+          done
+      # Replacing a release file deletes it first. If an upload breaks off there, re-run the failed publish job: it
+      # takes the files from this copy.
+      - if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+        uses: actions/upload-artifact@v7
+        with:
+          name: corrected
+          path: corrected
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  # starts only when all four releases were built and checked
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      # one release after the other: a file spends about two of the job token's 1,000 API requests an hour
+      max-parallel: 1
+      matrix:
+        tag: [wnba_stats_coaches, wnba_stats_rosters, nba_stats_coaches, nba_stats_rosters]
+    name: publish ${{ matrix.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: actions/download-artifact@v8
+        with:
+          name: corrected
+          path: corrected
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ matrix.tag }}
+        run: |
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
+            python data-raw/stats_season_type/fix_season_type.py "$TAG" --publish "corrected/$TAG"
