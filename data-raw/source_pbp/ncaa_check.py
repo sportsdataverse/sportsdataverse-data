@@ -107,7 +107,8 @@ class Drives(HTMLParser):
 
 def second_reading(football, page):
     parser = Drives() if football else Tables()
-    parser.feed(page)
+    # HTML has one line break: a carriage return, alone or before a line feed, is read as a line feed. lxml does so itself.
+    parser.feed(page.replace("\r\n", "\n").replace("\r", "\n"))
     parser.close()
     return parser.out
 

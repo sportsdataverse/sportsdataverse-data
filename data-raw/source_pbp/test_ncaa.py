@@ -30,10 +30,12 @@ COMMITS = {
 GAMES = {
     "ncaa_mbb": {
         "mbb/raw/2010/1108380.json.gz": ("2bed7d8ccad491ec8a671c0e7bce5e519a286493", 470, 468),
+        "mbb/raw/2011/848097.json.gz": ("269351c7d1ae3a38b0363ee94c49ddb019b06ef5", 206, 204),  # carriage returns inside cells
         "mbb/raw/2013/742504.json.gz": ("40c779fd0cb45bd4c3ace0471711e1eeb225d95c", 368, 366),
         "mbb/raw/2027/6659130.json.gz": ("1a0131d17e6e3d773553feccfe56008435a3b133", 554, 554),
     },
     "ncaa_wbb": {
+        "wbb/raw/2014/549684.json.gz": ("905cd3bc15ab97d69951f5cf7f1e4d64f4ea6737", 488, 486),  # a page of garbled bytes
         "wbb/raw/2019/1633626.json.gz": ("6b959b418ac14b35d8e8651c88cbe9498cafd62a", 517, 513),
         "wbb/raw/2027/6660199.json.gz": ("02dce7cfa44b10803c6cca720f592773cf2b1237", 552, 552),
     },

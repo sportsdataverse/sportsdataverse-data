@@ -6,6 +6,7 @@ python -m unittest discover -s data-raw/source_pbp
 import json
 import pathlib
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -139,6 +140,53 @@ class SourcePbp(unittest.TestCase):
         cut = pathlib.Path(self.dir, "cut.json")
         cut.write_bytes(pathlib.Path(path).read_bytes()[:-1])
         self.assertFalse(refresh.matches_git(cut, blob))
+
+    def download_with(self, curl, files, at_once=2):
+        """Download into an empty folder with `curl` in place of the real program. Returns what arrived."""
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(refresh.subprocess, "run", curl),
+            mock.patch.object(refresh.time, "sleep"),
+            mock.patch.object(refresh, "FILES_PER_CURL", at_once),
+        ):
+            refresh.download(REPO, COMMIT, files, self.tree, folder)
+            return [f for f in files if pathlib.Path(folder, f).exists()]
+
+    def test_download_goes_on_after_a_stuck_curl(self):
+        real, limits = subprocess.run, []
+
+        def stuck_once(command, **kw):
+            limits.append(kw["timeout"])
+            if len(limits) == 1:
+                raise subprocess.TimeoutExpired(command, kw["timeout"])
+            return real(command, **kw)
+
+        self.assertEqual(self.download_with(stuck_once, self.files[:3]), self.files[:3])
+        self.assertGreaterEqual(len(limits), 3)  # the stuck batch, the other one, and the first one again
+        self.assertEqual(set(limits), {refresh.CURL_SECONDS})
+
+    def test_download_gives_up_only_when_nothing_arrives(self):
+        calls = []
+
+        def one_file_a_call(command, input, **kw):
+            """Bring the first file asked for, then get stuck, so 16 files take 16 rounds."""
+            calls.append(1)
+            part = pathlib.Path(input.decode().splitlines()[1].split('"')[1])
+            shutil.copyfile(next(p for p in map(pathlib.Path, (f"{self.raw}/{f}" for f in self.files)) if p.name == part.stem), part)
+            raise subprocess.TimeoutExpired(command, kw["timeout"])
+
+        files = self.files[:16]
+        self.assertEqual(self.download_with(one_file_a_call, files, at_once=16), files)
+        self.assertEqual(len(calls), 16)
+
+        def nothing(command, **kw):
+            calls.append(1)
+            return subprocess.CompletedProcess(command, 22, b"", b"curl: (22) 404")
+
+        calls.clear()
+        with self.assertRaisesRegex(RuntimeError, "2 of 2 files .* did not download.*404"):
+            self.download_with(nothing, files[:2])
+        self.assertEqual(len(calls), 5)
 
     def test_guard_names_games_that_vanish_or_shrink(self):
         old = refresh.plays_per_game(self.path)
