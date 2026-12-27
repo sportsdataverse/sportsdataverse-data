@@ -131,19 +131,15 @@ def curl(repo, commit, files, raw_dir):
 
 
 def download(repo, commit, files, tree, raw_dir):
-    """Download `files` into `raw_dir`; every one must match its git hash."""
-    todo, why = [f for f in files if not os.path.exists(f"{raw_dir}/{f}")], ""
+    """Download `files` into `raw_dir`; every one must match its git hash. Gives up after five rounds that bring nothing."""
+    todo, why, idle = [f for f in files if not os.path.exists(f"{raw_dir}/{f}")], {}, 0
     for folder in {os.path.dirname(f) for f in todo}:
         os.makedirs(f"{raw_dir}/{folder}", exist_ok=True)
-    for attempt in range(7):
-        if not todo:
-            return
-        if attempt:
-            print(f"{len(todo)} files of {repo} are still missing: {why}", flush=True)
-            time.sleep(10 * attempt)
-        for start in range(0, len(todo), FILES_PER_CURL):
+    while todo:
+        before = len(todo)
+        for start in range(0, before, FILES_PER_CURL):
             batch = todo[start : start + FILES_PER_CURL]
-            why = curl(repo, commit, batch, raw_dir) or why
+            why |= dict.fromkeys(batch, curl(repo, commit, batch, raw_dir) or "no answer from curl")
             for f in batch:
                 part = f"{raw_dir}/{f}.part"
                 if os.path.exists(part):
@@ -151,9 +147,15 @@ def download(repo, commit, files, tree, raw_dir):
                         os.rename(part, f"{raw_dir}/{f}")
                     else:
                         os.remove(part)
+                        why[f] += ", and what arrived is not the file in git"
         todo = [f for f in todo if not os.path.exists(f"{raw_dir}/{f}")]
-    if todo:
-        raise RuntimeError(f"{len(todo)} of {len(files)} raw files did not download, e.g. {todo[:3]}: {why}")
+        idle = idle + 1 if len(todo) == before else 0
+        if todo:
+            message = f"{len(todo)} of {len(files)} files of {repo} did not download, e.g. {todo[0]}: {why[todo[0]]}"
+            if idle == 5:
+                raise RuntimeError(message)
+            print(message, flush=True)
+            time.sleep(10 * (idle + 1))
 
 
 def seasons_of(source, commit, tree, raw_dir):
