@@ -3,7 +3,8 @@
 #
 # Two runs, so that what was looked at is what goes out:
 #   1. leave `publish_run` empty: the set is built, checked and kept with the run for 14 days. Nothing is uploaded.
-#   2. run again with that run's id as `publish_run` to upload its files. A release that already exists is refused.
+#   2. run again with that run's id as `publish_run` to upload its files. A release that is already public is refused.
+#      A run that stopped halfway leaves a draft: run it again.
 # The adjusted rates are 96 files, about 400 of the job token's 1,000 API requests an hour. The other sets are 2 to 12.
 name: College tables
 run-name: ${{ inputs.publish_run && 'publish' || 'build' }} ${{ inputs.set || 'pull request' }}
@@ -35,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: ${{ fromJSON(inputs.set && format('["{0}"]', inputs.set) || '["adjusted_breakdowns","head_coaches","assistant_coaches","nhl_constants"]') }}
+        set: ${{ fromJSON(inputs.set && format('["{0}"]', inputs.set) || '["adjusted_breakdowns","head_coaches","assistant_coaches"]') }}
     name: build ${{ matrix.set }}
     steps:
       - uses: actions/checkout@v5

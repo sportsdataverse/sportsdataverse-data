@@ -16,7 +16,7 @@ The same script makes two corrections to releases that already exist:
 ## Running it
 
 1. Run the workflow with `publish_run` empty. It builds and checks one set and keeps the files for 14 days. Nothing is uploaded.
-2. Look at the files, then run it again with that run's id as `publish_run`. It checks the files again, uploads them and compares every file with the hash GitHub reports. A release that already exists is refused.
+2. Look at the files, then run it again with that run's id as `publish_run`. It checks the files again, uploads them to a draft, compares every file with the hash GitHub reports, and only then makes the release public. A run that stopped halfway can be run again. A release that is already public is refused.
 
 ## The two coach files
 

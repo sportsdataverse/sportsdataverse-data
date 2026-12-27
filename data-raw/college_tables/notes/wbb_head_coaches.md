@@ -4,7 +4,7 @@
 
 > **Season key.** season = the ENDING year of the season (2025 = 2024-25). The season in progress is not here.
 
-> **License.** Some change dates, interims and names come from [Wikipedia](https://en.wikipedia.org/)'s season articles, used under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), so this table is shared under the same license. Credit both Wikipedia and SportsDataverse.
+> **License.** Some change dates, interims and names come from [Wikipedia](https://en.wikipedia.org/)'s season articles, used under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), so this table is shared under the same license. Credit both Wikipedia and SportsDataverse. Changes made: the dates were matched to ESPN's schedules and the coaches' official records to give each coach a run of games.
 
 | Column | Meaning |
 |---|---|

@@ -11,8 +11,9 @@ assistant_coaches    assistant coaches by season, from assistant_coaches.csv.gz 
 nhl_constants        nhl_player_impact_constants.json on nhl_xg_models, from sportsdataverse-py
 nba_coaches_note     no file: adds the credit for the corrected 1999-2000 NBA coaches to that release's description
 
-A new release is refused when its tag already exists. The NHL file is replaced only while the public one is still the
-one this was written against. After an upload every file is compared with the hash GitHub reports.
+A release that is already public is refused. A new one stays a draft until it holds every file. The NHL file is replaced
+only while the public one is still the one this was written against. After an upload every file is compared with the hash
+GitHub reports, and a run that stopped halfway can be run again.
 """
 
 from __future__ import annotations
@@ -22,17 +23,18 @@ import dataclasses
 import hashlib
 import json
 import tempfile
+import time
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
 import polars as pl
+import pyreadr
 from sportsdataverse._rds import write_rds
 from sportsdataverse.release import (
     DEFAULT_REPO,
     _GhCliError,
     _invoke_gh,
-    sportsdataverse_upload,
     upload_release_sidecars,
 )
 
@@ -143,7 +145,7 @@ def check_assistants(table: pl.DataFrame, league: str) -> None:
             .all(),
             "a person listed twice on a team": table.select("season", "team_id", "coach_name").is_duplicated().any(),
             "markup left in a name": table["coach_name"].str.contains(r"[\[\]{}<>|=\d]").any(),
-            # women's 2025-26 has no article for 39 schools
+            # women's 2025-26 has no article for 49 schools
             "a season with fewer than 300 teams": per_season["team_id"].min() < 300,
         },
     )
@@ -195,6 +197,15 @@ TABLES: dict[str, Callable[[Path], None]] = {
 }
 
 
+def same_rows(table: pl.DataFrame, path: Path) -> None:
+    """Raise unless the csv and the rds beside a parquet file hold the same values."""
+    csv = pl.read_csv(path.with_suffix(".csv"), schema=table.schema)
+    r = pl.from_pandas(next(iter(pyreadr.read_r(str(path.with_suffix(".rds"))).values())))
+    for name, other in (("csv", csv), ("rds", r)):
+        if other.columns != table.columns or not other.cast(dict(table.schema)).equals(table):
+            raise SystemExit(f"{path.stem}: the {name} and the parquet differ")
+
+
 def recheck(kind: str, league: str, folder: Path) -> list[Path]:
     """Check the parquet files of a build again and hold the csv files to them; returns the files to upload."""
     for path in sorted(folder.glob("*.parquet")):
@@ -205,8 +216,7 @@ def recheck(kind: str, league: str, folder: Path) -> list[Path]:
             check_head_coaches(table, league)
         else:
             check_assistants(table, league)
-        if pl.read_csv(path.with_suffix(".csv"), schema=table.schema).select(pl.len())[0, 0] != table.height:
-            raise SystemExit(f"{path.stem}: the csv and the parquet differ")
+        same_rows(table, path)
     files = sorted(p for p in folder.iterdir() if p.suffix in (".csv", ".parquet", ".rds"))
     seasons = len(BREAKDOWN_SEASONS[league]) if kind == "adjusted_breakdowns" else 1
     if len(files) != 3 * seasons:
@@ -214,35 +224,80 @@ def recheck(kind: str, league: str, folder: Path) -> list[Path]:
     return files
 
 
-def live(tag: str) -> dict[str, str] | None:
-    """The release's files as {name: sha256}, or None when there is no such release."""
-    try:
-        release = json.loads(_invoke_gh(["api", f"repos/{DEFAULT_REPO}/releases/tags/{tag}"]))
-    except _GhCliError as exc:
-        if "HTTP 404" in exc.stderr:
-            return None
-        raise
-    return {a["name"]: str(a["digest"]).removeprefix("sha256:") for a in release["assets"]}
+def digests(assets: list[dict]) -> dict[str, str]:
+    return {a["name"]: str(a["digest"]).removeprefix("sha256:") for a in assets if a["state"] == "uploaded"}
 
 
-def confirm(tag: str, files: dict[str, str]) -> None:
-    held = live(tag) or {}
+def find_draft(tag: str) -> dict | None:
+    """The unfinished draft release of an earlier run, or None. Refuses a tag that is already public."""
+    found, page = [], 1
+    while batch := json.loads(_invoke_gh(["api", f"repos/{DEFAULT_REPO}/releases?per_page=100&page={page}"])):
+        found += [r for r in batch if r["tag_name"] == tag]
+        page += 1
+    if any(not r["draft"] for r in found) or len(found) > 1:
+        raise SystemExit(f"{tag} is already released, or has more than one draft")
+    return found[0] if found else None
+
+
+def compare(tag: str, held: dict[str, str], files: dict[str, str]) -> None:
     wrong = [name for name, digest in files.items() if held.get(name) != digest]
     if wrong:
         raise SystemExit(f"{tag}: {len(wrong)} files are missing or differ on the release: {', '.join(wrong)}")
-    print(f"{tag}: {len(files)} files uploaded and compared", flush=True)
+    print(f"{tag}: {len(files)} files compared", flush=True)
 
 
 def publish_tables(kind: str, built: Path) -> None:
+    """Fill a draft of each release and make it public once it holds every file. A stopped run goes on where it was."""
+    releases = f"repos/{DEFAULT_REPO}/releases"
     ready = {f"{league}_{kind}": recheck(kind, league, built / f"{league}_{kind}") for league in LEAGUES}
-    taken = [tag for tag in ready if live(tag) is not None]
-    if taken:
-        raise SystemExit(f"already released: {', '.join(taken)}")
+    # one league may be out already when the run before this one stopped at the other
+    public = [tag for tag in ready if is_public(tag)]
+    if len(public) == len(ready):
+        raise SystemExit(f"already released: {', '.join(public)}")
     for tag, files in ready.items():
-        create = ["release", "create", tag, "-R", DEFAULT_REPO, "--title", tag, "--latest=false"]
-        _invoke_gh([*create, "--notes-file", str(HERE / "notes" / f"{tag}.md")])
-        sportsdataverse_upload(files, tag)
-        confirm(tag, {f.name: sha256(f.read_bytes()) for f in files})
+        want = {f.name: sha256(f.read_bytes()) for f in files}
+        if tag in public:
+            compare(tag, public_files(tag), want)
+            continue
+        about = ["-f", f"name={tag}", "-F", f"body=@{HERE / 'notes' / tag}.md", "-f", "make_latest=false"]
+        draft = find_draft(tag)
+        if draft is None:
+            new = ["-f", f"tag_name={tag}", "-f", "target_commitish=main", "-F", "draft=true", *about]
+            draft = json.loads(_invoke_gh(["api", releases, *new]))
+        assets = f"{releases}/{draft['id']}/assets?per_page=100"
+        have = digests(json.loads(_invoke_gh(["api", assets])))
+        for path in files:
+            if have.get(path.name) != want[path.name]:
+                upload(tag, path)
+        upload_release_sidecars(tag, runner=_invoke_gh)
+        compare(tag, digests(json.loads(_invoke_gh(["api", assets]))), want)
+        _invoke_gh(["api", f"{releases}/{draft['id']}", "-X", "PATCH", "-F", "draft=false", *about, "--silent"])
+        compare(tag, public_files(tag), want)
+
+
+def upload(tag: str, path: Path) -> None:
+    for attempt in range(3):
+        try:
+            _invoke_gh(["release", "upload", tag, str(path), "-R", DEFAULT_REPO, "--clobber"])
+            return
+        except _GhCliError:
+            if attempt == 2:
+                raise
+            time.sleep(20 * (attempt + 1))
+
+
+def public_files(tag: str) -> dict[str, str]:
+    return digests(json.loads(_invoke_gh(["api", f"repos/{DEFAULT_REPO}/releases/tags/{tag}"]))["assets"])
+
+
+def is_public(tag: str) -> bool:
+    try:
+        _invoke_gh(["api", f"repos/{DEFAULT_REPO}/releases/tags/{tag}", "--silent"])
+    except _GhCliError as exc:
+        if "HTTP 404" in exc.stderr:
+            return False
+        raise
+    return True
 
 
 # --- the NHL settings file ----------------------------------------------------------------------------------------
@@ -290,30 +345,39 @@ def download(name: str, folder: Path) -> bytes:
     return data
 
 
-def build_nhl(out: Path) -> None:
-    (out / "old").mkdir(parents=True)
-    old = {name: download(name, out / "old") for name in NHL_OLD}
+def check_live(held: dict[str, str], new: dict[str, bytes]) -> None:
+    """Raise unless each public file is the one this replaces, or already the new one (a stopped or finished run)."""
     fail(
-        NHL_TAG, {f"{name} is no longer the file this replaces": sha256(old[name]) != h for name, h in NHL_OLD.items()}
+        NHL_TAG,
+        {
+            f"{name} is neither the old file nor the new one": held.get(name) not in (old, sha256(new[name]))
+            for name, old in NHL_OLD.items()
+        },
     )
-    files = nhl_files(json.loads(old[NHL_MANIFEST]))
-    check_nhl(files, json.loads(old[NHL_FILE]))
+
+
+def build_nhl(out: Path) -> None:
+    live = {name: download(name, out) for name in NHL_OLD}
+    files = nhl_files(json.loads(live[NHL_MANIFEST]))
+    check_live({name: sha256(data) for name, data in live.items()}, files)
+    check_nhl(files, json.loads(live[NHL_FILE]))
     for name, data in files.items():
         (out / name).write_bytes(data)
-        print(name, sha256(data), flush=True)
+        print(name, sha256(data), "replaces", sha256(live[name]), flush=True)
 
 
 def publish_nhl(built: Path) -> None:
     files = {name: (built / name).read_bytes() for name in NHL_OLD}
-    check_nhl(files, json.loads((built / "old" / NHL_FILE).read_bytes()))
-    held = live(NHL_TAG) or {}
-    fail(NHL_TAG, {f"{name} is no longer the file this replaces": held.get(name) != h for name, h in NHL_OLD.items()})
+    held = public_files(NHL_TAG)
+    check_nhl(files, json.loads(files[NHL_FILE]))
+    check_live(held, files)
     # the manifest last: a reader that sees the new manifest finds the file it names
     for name in NHL_OLD:
-        _invoke_gh(["release", "upload", NHL_TAG, str(built / name), "-R", DEFAULT_REPO, "--clobber"])
+        if held[name] != sha256(files[name]):
+            upload(NHL_TAG, built / name)
     upload_release_sidecars(NHL_TAG, runner=_invoke_gh)
     others = {name: h for name, h in held.items() if name not in NHL_OLD and not name.startswith("timestamp")}
-    confirm(NHL_TAG, {**others, **{name: sha256(data) for name, data in files.items()}})
+    compare(NHL_TAG, public_files(NHL_TAG), {**others, **{name: sha256(data) for name, data in files.items()}})
 
 
 def note_nba_coaches() -> None:
