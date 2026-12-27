@@ -128,7 +128,9 @@ class Publication(unittest.TestCase):
         self.files = {
             name: dict(tag=tag, before=d, after=d) for tag, files in self.assets.items() for name, d in files.items()
         }
-        self.upload = self.enterContext(patch.object(fixes, "upload"))
+        self.upload = self.enterContext(patch.object(fixes.subprocess, "run"))
+        self.wait = self.enterContext(patch.object(fixes, "wait_for_requests"))
+        self.sleep = self.enterContext(patch.object(fixes.time, "sleep"))
         self.enterContext(patch.object(fixes, "released_digests", side_effect=self.assets.get))
 
     def publish(self, resume=False):
@@ -176,10 +178,40 @@ class Publication(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "missing or replaced"):
             self.publish()
         self.upload.assert_not_called()
+
+        def restore(*args, **kwargs):
+            self.assets[tag][name] = self.files[name]["after"]
+
+        self.upload.side_effect = restore
         self.publish(resume=True)
-        self.upload.assert_called_once_with(self.folder / name, self.files[name]["before"], tag)
+        self.upload.assert_called_once_with(
+            ["gh", "release", "upload", tag, str(self.folder / name), "-R", fixes.REPO, "--clobber"], check=False
+        )
         self.assertFalse((self.folder / fixes.PENDING).exists())
         self.assets[tag][name] = self.files[name]["after"]
         self.upload.reset_mock()
         self.publish(resume=True)
         self.upload.assert_not_called()
+
+    def test_disappeared_after_preflight(self):
+        name = "team_box_2003.parquet"
+        team_box("wnba")[0].write_parquet(self.folder / name)
+        self.files[name]["after"] = fixes.sha256(self.folder / name)
+        self.wait.side_effect = lambda: self.assets[self.files[name]["tag"]].pop(name)
+        with self.assertRaisesRegex(SystemExit, "missing or replaced before upload"):
+            self.publish()
+        self.upload.assert_not_called()
+        self.assertFalse((self.folder / fixes.PENDING).exists())
+
+    def test_concurrent_replacement_during_backoff(self):
+        name = "team_box_2003.parquet"
+        team_box("wnba")[0].write_parquet(self.folder / name)
+        self.files[name]["after"] = fixes.sha256(self.folder / name)
+
+        def replace(_):
+            self.assets[self.files[name]["tag"]][name] = CAPTURE["mbb"]["sha256"].removeprefix("sha256:")
+
+        self.sleep.side_effect = replace
+        with self.assertRaisesRegex(SystemExit, "missing or replaced before upload"):
+            self.publish()
+        self.upload.assert_called_once()

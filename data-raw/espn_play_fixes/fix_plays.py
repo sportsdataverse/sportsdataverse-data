@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -28,7 +29,7 @@ from sportsdataverse._rds import _column_writer, _RdsWriter
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "ncaa_swapped_scores"))
 sys.path.insert(0, str(Path(__file__).parents[1] / "espn_spread_sign"))
-from fix_scores import REPO, download, released_digests, sha256, upload
+from fix_scores import REPO, download, released_digests, sha256, wait_for_requests
 from fix_sign import write_csv
 from games import GAMES, LEAGUES, TABLES, loader_of, tag_of
 from review import PLAN_SHA256, READY, inspect_table, plan
@@ -210,6 +211,29 @@ def unique_keys(pairs: list[tuple]) -> dict:
     return data
 
 
+def upload(path: Path, values: dict[str, str], manifest: str, recovering: bool) -> None:
+    """Unlike the shared uploader, never create a missing asset on an ordinary first attempt."""
+    tag = values["tag"]
+    pending = path.parent / PENDING
+    for attempt in range(5):
+        if attempt:
+            time.sleep(10 * attempt)
+        wait_for_requests()
+        if sha256(path) != values["after"]:
+            sys.exit(f"{path.name}: changed locally before upload")
+        # Check after waiting and immediately before the destructive operation.
+        live = released_digests(tag)
+        if live.get(path.name) == values["after"]:
+            return
+        if live.get(path.name) != values["before"]:
+            if path.name in live or not (recovering or attempt):
+                sys.exit(f"{path.name}: missing or replaced before upload")
+        pending.write_text(json.dumps({"file": path.name, "manifest": manifest}))
+        subprocess.run(["gh", "release", "upload", tag, str(path), "-R", REPO, "--clobber"], check=False)
+    if released_digests(tag).get(path.name) != values["after"]:
+        sys.exit(f"{path.name} did not arrive: run this job again")
+
+
 def publish(league: str, season: int, folder: Path, resume: bool = False) -> None:
     """Verify the whole season, including unchanged tables, before the first upload."""
     cells = plan(league, season)
@@ -222,6 +246,7 @@ def publish(league: str, season: int, folder: Path, resume: bool = False) -> Non
     manifest = sha256(folder / SOURCES)
     retry = json.loads(pending.read_text(), object_pairs_hook=unique_keys) if resume and pending.is_file() else None
     files = built["files"]
+    recovering = None
     changes = {}
     checked = set()
     for table in TABLES:
@@ -239,9 +264,8 @@ def publish(league: str, season: int, folder: Path, resume: bool = False) -> Non
             if group[name]["tag"] != tag:
                 sys.exit(f"{name}: unexpected release tag")
             changed = before[name] != after[name]
-            if changed:
-                if sha256(folder / name) != after[name]:
-                    sys.exit(f"{name}: not the checked bytes")
+            if changed and sha256(folder / name) != after[name]:
+                sys.exit(f"{name}: not the checked bytes")
             if released.get(name) == after[name]:
                 continue
             if released.get(name) != before[name]:
@@ -250,13 +274,13 @@ def publish(league: str, season: int, folder: Path, resume: bool = False) -> Non
                     changed and name not in released and not changes and retry == {"file": name, "manifest": manifest}
                 ):
                     sys.exit(f"{name}: missing or replaced since the build")
+                recovering = name
             changes[name] = group[name]
     if set(files) != checked:
         sys.exit("unexpected files in sources.json")
     for name, values in changes.items():
-        pending.write_text(json.dumps({"file": name, "manifest": manifest}))
-        upload(folder / name, values["before"], values["tag"])
-        pending.unlink()
+        upload(folder / name, values, manifest, name == recovering)
+        pending.unlink(missing_ok=True)
     pending.unlink(missing_ok=True)
     print(f"{league} {season}: {len(changes)} files published")
 
