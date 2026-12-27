@@ -1,0 +1,50 @@
+{
+  "mbb": {
+    "season": 2013,
+    "sha256": "sha256:c6a70b6ef4b9c3c349e41cd00d8f7d8eec51f106cf5a651682468af13e62dd94",
+    "columns": ["game_id", "opp_sc_ast", "opp_sc_fg3a", "opp_sc_fg3m", "opp_sc_fg_pct", "opp_sc_fg_pts", "opp_sc_fga", "opp_sc_fgm", "opp_sc_poss", "opp_sc_ppp", "opp_sc_pts", "sc_ast", "sc_fg3_pct", "sc_fg3a", "sc_fg3m", "sc_fg_pct", "sc_fg_pts", "sc_fga", "sc_fgm", "sc_poss", "sc_ppp", "sc_pts", "team_id"],
+    "types": ["Int32", "Int64", "Int64", "Int64", "Float64", "Int64", "Int64", "Int64", "Int64", "Float64", "Int64", "Int64", "Float64", "Int64", "Int64", "Float64", "Int64", "Int64", "Int64", "Int64", "Float64", "Int64", "Int32"],
+    "rows": [
+      [330300189, 1, 1, 1, 0.5, 7, 6, 3, 10, 0.9, 9, 4, 0.5, 2, 1, 0.8571428571428571, 13, 7, 6, 9, 1.4444444444444444, 13, 2006],
+      [330300189, 4, 2, 1, 0.8571428571428571, 13, 7, 6, 9, 1.4444444444444444, 13, 1, 1.0, 1, 1, 0.5, 7, 6, 3, 10, 0.9, 9, 189],
+      [330262006, 2, 1, 1, 0.6, 7, 5, 3, 6, 1.1666666666666667, 7, 2, 1.0, 1, 1, 0.5714285714285714, 9, 7, 4, 9, 1.0, 9, 2084],
+      [330262006, 2, 1, 1, 0.5714285714285714, 9, 7, 4, 9, 1.0, 9, 2, 1.0, 1, 1, 0.6, 7, 5, 3, 6, 1.1666666666666667, 7, 2006],
+      [330232649, 0, 1, 0, 0.25, 4, 8, 2, 10, 0.4, 4, 3, 1.0, 2, 2, 0.6, 14, 10, 6, 11, 1.2727272727272727, 14, 2006],
+      [330232649, 3, 2, 2, 0.6, 14, 10, 6, 11, 1.2727272727272727, 14, 0, 0.0, 1, 0, 0.25, 4, 8, 2, 10, 0.4, 4, 2649],
+      [330192309, 0, 2, 0, 0.2857142857142857, 4, 7, 2, 10, 0.4, 4, 4, 0.6666666666666666, 3, 2, 0.5, 20, 18, 9, 18, 1.1666666666666667, 21, 2006],
+      [330192309, 4, 3, 2, 0.5, 20, 18, 9, 18, 1.1666666666666667, 21, 0, 0.0, 2, 0, 0.2857142857142857, 4, 7, 2, 10, 0.4, 4, 2309]
+    ]
+  },
+  "wbb": {
+    "season": 2009,
+    "sha256": "sha256:cc94b27e98689fcbb2cd9825f6906482524e9dd7d4492ce1d3825bcf66581664",
+    "columns": ["game_id", "opp_sc_ft_pts", "opp_sc_fta", "opp_sc_ftm", "opp_sc_ppp", "opp_sc_pts", "sc_ft_pct", "sc_ft_pts", "sc_fta", "sc_ftm", "sc_ppp", "sc_pts", "team_id"],
+    "types": ["Int32", "Int64", "Int64", "Int64", "Float64", "Int64", "Float64", "Int64", "Int64", "Int64", "Float64", "Int64", "Int32"],
+    "rows": [
+      [290170041, 0, 0, 0, 1.4, 21, null, 0, 0, 0, 0.2222222222222222, 2, 183],
+      [290170041, 0, 0, 0, 0.2222222222222222, 2, null, 0, 0, 0, 1.4, 21, 41]
+    ]
+  },
+  "wnba": {
+    "season": 2003,
+    "sha256": "sha256:6210272d121373fb83a40fca9c7187840ec999dacb3953be3d007536d82af010",
+    "columns": ["game_id", "opp_sc_fg_pct", "opp_sc_fg_pts", "opp_sc_fga", "opp_sc_fgm", "opp_sc_poss", "opp_sc_ppp", "opp_sc_pts", "sc_fg_pct", "sc_fg_pts", "sc_fga", "sc_fgm", "sc_poss", "sc_ppp", "sc_pts", "team_id"],
+    "types": ["Int32", "Float64", "Int64", "Int64", "Int64", "Int64", "Float64", "Int64", "Float64", "Int64", "Int64", "Int64", "Int64", "Float64", "Int64", "Int32"],
+    "rows": [
+      [230628004, 0.6666666666666666, 8, 6, 4, 9, 1.3333333333333333, 12, 0.125, 2, 8, 1, 7, 0.5714285714285714, 4, 17],
+      [230628004, 0.125, 2, 8, 1, 7, 0.5714285714285714, 4, 0.6666666666666666, 8, 6, 4, 9, 1.3333333333333333, 12, 4]
+    ]
+  },
+  "assets": {
+    "espn_wnba_team_boxscores": {
+      "team_box_2003.csv": "6c01f259f88fcf300726cbc829505dcffad4c517a3ebcee95c7cb897caf9ed0d",
+      "team_box_2003.parquet": "6210272d121373fb83a40fca9c7187840ec999dacb3953be3d007536d82af010",
+      "team_box_2003.rds": "d0b2fe387afc83c050428a1f8a51c8e61af7c8932d173cc9bceabcf9850a969f"
+    },
+    "espn_wnba_pbp": {
+      "play_by_play_2003.csv": "56663b8a1825d821b87d2dbd886219cfabacbe119b754bf319cbaebd180575eb",
+      "play_by_play_2003.parquet": "1c8d5eb9b8e13e3994212a44727f693c97c7676dc4b1d12cadc463abb2018323",
+      "play_by_play_2003.rds": "ec3550c118dd9295c8e040e1142518e302d3153e1d237bfeb9d9fc056ef148bd"
+    }
+  }
+}

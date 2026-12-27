@@ -89,14 +89,32 @@ jobs:
         with:
           name: corrected-${{ matrix.run.league }}-${{ matrix.run.season }}
           path: corrected
+      - name: Recover the interrupted upload marker, if any
+        if: github.run_attempt != '1'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: interrupted-${{ matrix.run.league }}-${{ matrix.run.season }}
+          merge-multiple: true
+          path: corrected
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           LEAGUE: ${{ matrix.run.league }}
           SEASON: ${{ matrix.run.season }}
         run: |
+          retry=()
+          if (( GITHUB_RUN_ATTEMPT > 1 )); then retry+=(--resume); fi
           uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
-            python data-raw/espn_play_fixes/fix_plays.py "$LEAGUE" "$SEASON" --publish corrected
+            python data-raw/espn_play_fixes/fix_plays.py "$LEAGUE" "$SEASON" --publish corrected "${retry[@]}"
+
+      - name: Save the exact file attempted before an interrupted replacement
+        if: failure() && hashFiles('corrected/pending-upload.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: interrupted-${{ matrix.run.league }}-${{ matrix.run.season }}
+          path: corrected/pending-upload.json
+          retention-days: 90
+          overwrite: true
 
   stamp:
     needs: publish
