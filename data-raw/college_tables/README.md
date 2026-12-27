@@ -20,7 +20,7 @@ The same script makes two corrections to releases that already exist:
 
 ## The two coach files
 
-`head_coaches.csv.gz` is written by `head_coaches.py` from a private repository that works out who coached every game. `assistant_coaches.csv.gz` is written by `assistants.py` from Wikipedia's public database dump, over one connection, in about 25 minutes. Both hold finished seasons only.
+`head_coaches.csv.gz` is written by `head_coaches.py` from per-game coach tables that are not public. `assistant_coaches.csv.gz` is written by `assistants.py` from Wikipedia's public database dump, over one connection, in about 25 minutes. Both hold finished seasons only.
 
 **`assistant_coaches.csv.gz` and `head_coaches.csv.gz` are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)**, because they hold text and facts read from [Wikipedia](https://en.wikipedia.org/). Credit Wikipedia, and keep the license on anything built from them. Don't merge them into the CC BY 4.0 tables.
 

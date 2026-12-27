@@ -1,9 +1,8 @@
 """Write head_coaches.csv.gz: the head coaches of every finished Division I basketball season.
 
-    python head_coaches.py PATH_TO_COACHING_STAFFS_DATA/data
+    python head_coaches.py FOLDER_OF_COACH_TABLES
 
-The coaching repository works out who coached each game (it is private, because other files in it are not ours to
-share). This keeps one row per coach and spell in a team-season, and leaves out the season in progress.
+The folder holds per-game coach tables that are not public. This keeps one row per coach and spell in a team-season, and leaves out the season in progress.
 
 In twelve team-seasons the games can't be placed one by one: two people shared the job, or nobody says which games a
 stand-in took. Those rows are the coaches' official season records from stats.ncaa.org instead, without dates.
