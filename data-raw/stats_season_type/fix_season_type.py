@@ -50,39 +50,52 @@ def r_strings(values: list[str | None]) -> bytes:
     return b"\x00\x00\x00\x10" + len(values).to_bytes(4, "big") + b"".join(cells)
 
 
-def blanked(old: pl.DataFrame, name: str) -> pl.DataFrame:
-    """The table with an empty `season_type`, once the column is shown to be the team's id and nothing else."""
-    if not old[COLUMN].equals(old["team_id"].cast(pl.String)):
+def both(released: pl.DataFrame, name: str) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """The table with the team's id in `season_type`, and with nothing there. The released one must be either."""
+    dtype = released.schema[COLUMN]
+    old = released.with_columns(pl.col("team_id").cast(pl.String).cast(dtype).alias(COLUMN))
+    new = released.with_columns(pl.lit(None, dtype).alias(COLUMN))
+    if not (released.equals(old) or released.equals(new)):
         sys.exit(f"{name}: {COLUMN} is not the team's id in every row: look at it by hand")
-    return old.with_columns(pl.lit(None, old.schema[COLUMN]).alias(COLUMN))
+    return old, new
 
 
-def write_rds(source: Path, target: Path, old: pl.Series, new: pl.Series) -> None:
-    """Replace the one column inside the released .rds; every other byte of it stays as it is."""
-    data, a = gzip.decompress(source.read_bytes()), r_strings(old.to_list())
+def write_csv(source: Path, target: Path, old: pl.DataFrame, new: pl.DataFrame) -> bool:
+    """False when the released .csv is blank already. It must be what this writer gives for one of the two tables."""
+    released, blank = source.read_text(encoding="utf-8", newline=""), new.write_csv()
+    if released == blank:
+        return False
+    assert released == old.write_csv(), f"{source.name} does not hold the same rows as the parquet"
+    target.write_text(blank, encoding="utf-8", newline="")
+    return True
+
+
+def write_rds(source: Path, target: Path, old: pl.Series, new: pl.Series) -> bool:
+    """Replace the one column inside the released .rds; every other byte of it stays. False when it is blank already."""
+    data, a, b = gzip.decompress(source.read_bytes()), r_strings(old.to_list()), r_strings(new.to_list())
+    if a not in data and b in data:
+        return False
     assert data.count(a) == 1, f"{COLUMN} was not found exactly once in {source.name}"
     raw = target.with_suffix(".raw")
-    raw.write_bytes(data.replace(a, r_strings(new.to_list())))
+    raw.write_bytes(data.replace(a, b))
     gzip_file(raw, target)
     raw.unlink()
-
-
-def correct(folder: Path, stem: str, out: Path) -> bool:
-    """Write one season's three corrected files. False when the season is blank already."""
-    old = pl.read_parquet(folder / f"{stem}.parquet")
-    if old[COLUMN].null_count() == old.height:
-        return False
-    new = blanked(old, stem)
-    # the writer must first give the released bytes back, so that the new file differs in this column alone
-    released = (folder / f"{stem}.csv").read_text(encoding="utf-8", newline="")
-    assert old.write_csv() == released, f"{stem}.csv does not hold the same rows as the parquet"
-    (out / f"{stem}.csv").write_text(new.write_csv(), encoding="utf-8", newline="")
-    write_rds(folder / f"{stem}.rds", out / f"{stem}.rds", old[COLUMN], new[COLUMN])
-    new.write_parquet(out / f"{stem}.parquet")
-    back = pl.read_parquet(out / f"{stem}.parquet")
-    assert back.schema == old.schema and back.drop(COLUMN).equals(old.drop(COLUMN)), f"{stem}: another column moved"
-    assert back[COLUMN].null_count() == old.height, f"{stem}: {COLUMN} is not empty"
     return True
+
+
+def correct(folder: Path, stem: str, out: Path) -> list[str]:
+    """Write one season's corrected files and name them. A file that is blank already is left out, whichever it is."""
+    csv, rds, parquet = (f"{stem}.{e}" for e in EXTENSIONS)
+    released = pl.read_parquet(folder / parquet)
+    old, new = both(released, stem)
+    done = [csv] if write_csv(folder / csv, out / csv, old, new) else []
+    done += [rds] if write_rds(folder / rds, out / rds, old[COLUMN], new[COLUMN]) else []
+    if not released.equals(new):
+        new.write_parquet(out / parquet)
+        back = pl.read_parquet(out / parquet)
+        assert back.schema == released.schema and back.equals(new), f"{stem}: the written parquet differs"
+        done.append(parquet)
+    return done
 
 
 def build(tag: str, out: Path) -> None:
@@ -103,12 +116,12 @@ def build(tag: str, out: Path) -> None:
                 download(tag, n, src)
                 if sha256(src / n) != digests[n]:
                     sys.exit(f"{n} was replaced while this ran: try again")
-            if correct(src, f"{kind}_{season}", out):
-                files |= {n: {"before": digests[n], "after": sha256(out / n)} for n in names}
-            else:
-                print(f"{tag} {season} is blank already")
+            done = correct(src, f"{kind}_{season}", out)
+            files |= {n: {"before": digests[n], "after": sha256(out / n)} for n in done}
+            if len(done) < len(names):
+                print(f"{tag} {season}, blank already: {sorted(set(names) - set(done))}")
     (out / SOURCES).write_text(json.dumps({"tag": tag, "files": files}))
-    print(f"{tag}: {len(files) // len(EXTENSIONS)} seasons, {len(files)} files corrected")
+    print(f"{tag}: {len({n.split('.')[0] for n in files})} seasons, {len(files)} files corrected")
 
 
 def publish(tag: str, folder: Path) -> None:
@@ -120,24 +133,22 @@ def publish(tag: str, folder: Path) -> None:
     wrong = [n for n, v in files.items() if sha256(folder / n) != v["after"]]
     if wrong:
         sys.exit(f"not the checked bytes: {wrong}")
-    released = released_digests(tag)
-    # all of a season or none of it: one file replaced since the build means the others are out of date too
-    moved = {n.split(".")[0] for n, v in files.items() if released.get(n) not in (v["before"], v["after"], None)}
-    files = {n: v for n, v in files.items() if n.split(".")[0] not in moved}
-    for attempt in range(5):
+    moved: set[str] = set()
+    for attempt in range(6):
+        wait_for_requests(2 * len(files) + 20)
+        # asked again before every round, so that a retry can't overwrite a file somebody else published meanwhile
         released = released_digests(tag)
+        # all of a season or none of it: one file replaced since the build means the others are out of date too
+        moved |= {n.split(".")[0] for n, v in files.items() if released.get(n) not in (v["before"], v["after"], None)}
+        files = {n: v for n, v in files.items() if n.split(".")[0] not in moved}
         todo = [n for n, v in files.items() if released.get(n) != v["after"]]
         if not todo:
             break
-        time.sleep(10 * attempt)
-        wait_for_requests(2 * len(todo) + 20)
+        if attempt == 5:
+            sys.exit(f"did not arrive, run this job again: {todo}")
         paths = [str(folder / n) for n in todo]
         subprocess.run(["gh", "release", "upload", tag, *paths, "-R", REPO, "--clobber"], check=False)
-    else:
-        released = released_digests(tag)
-        todo = [n for n, v in files.items() if released.get(n) != v["after"]]
-        if todo:
-            sys.exit(f"did not arrive, run this job again: {todo}")
+        time.sleep(10 * attempt)
     if files:
         stamp(tag)
     print(f"{tag}: {len(files)} files published")

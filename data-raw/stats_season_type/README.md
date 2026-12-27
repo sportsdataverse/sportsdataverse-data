@@ -17,7 +17,8 @@ a roster belongs to the whole season, so there is no value to put there.
 - **csv:** the script first writes the released rows and must get the released bytes. Then it writes the new ones.
 - **rds:** the column is replaced inside the released file. Every other byte stays.
 
-It stops if a row's `season_type` is anything but the team's id. A season that is blank already is left alone.
+It stops if a row's `season_type` is anything but the team's id. A file that is blank already is left alone, and the
+season's others are still corrected.
 
 Run it from [the workflow](../../.github/workflows/stats-season-type.yml). It is a dry run unless `dry_run` is unticked.
 Nothing is uploaded until all four releases have been built, and a season is skipped, and named in the log, if one of
