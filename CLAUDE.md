@@ -35,6 +35,8 @@ the live release list as authoritative.
   default; it uploads only the files whose bytes are in its manifest.
 - `.github/workflows/espn-spread-sign.yml` gives `game_spread` its sign in the ESPN basketball play-by-play seasons published without it
   (`data-raw/espn_spread_sign/`). By hand only, dry run by default.
+- `.github/workflows/espn-play-fixes.yml` corrects 27 past games in the ESPN basketball plays, shots and boxes, cell by cell (`data-raw/espn_play_fixes/`).
+  By hand only, dry run by default.
 - `.github/workflows/stats-season-type.yml` blanks `season_type`, which held the team's id, in the past seasons of the NBA and WNBA Stats
   coaches and rosters (`data-raw/stats_season_type/`). By hand only, dry run by default.
 - `.github/workflows/ncaa-league-ratings.yml` builds `ncaa_{mbb,wbb}_rapm` with the producer repository's code and gates, then publishes the

@@ -1,0 +1,123 @@
+# Corrects 27 games in the released ESPN basketball plays, shots, team boxes and player boxes of nine past seasons.
+# Code and checks: data-raw/espn_play_fixes/. By hand only, and a dry run unless `dry_run` is unticked. A table that is
+# corrected already is left alone.
+name: ESPN play fixes
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and check only, upload nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: espn-play-fixes
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runs: ${{ steps.plan.outputs.runs }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: plan
+        working-directory: data-raw/espn_play_fixes
+        run: |
+          python3 -c 'import json, games; print("runs=" + json.dumps([{"league": a, "season": b} for a, b in games.GAMES]))' >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
+    name: build ${{ matrix.run.league }} ${{ matrix.run.season }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Correct and check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.run.league }}
+          SEASON: ${{ matrix.run.season }}
+        run: |
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
+            python data-raw/espn_play_fixes/fix_plays.py "$LEAGUE" "$SEASON" --build corrected
+      # Replacing a release file deletes it first. If an upload breaks off there, re-run the failed publish job: it
+      # takes the files from this copy, which also holds the parquet files that were replaced.
+      - if: inputs.dry_run == false
+        uses: actions/upload-artifact@v7
+        with:
+          name: corrected-${{ matrix.run.league }}-${{ matrix.run.season }}
+          path: corrected
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true
+
+  # starts only when all nine seasons were built and checked
+  publish:
+    needs: [plan, build]
+    if: inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      # a file spends about five of the job token's 1,000 API requests an hour
+      max-parallel: 2
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
+    name: publish ${{ matrix.run.league }} ${{ matrix.run.season }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: actions/download-artifact@v8
+        with:
+          name: corrected-${{ matrix.run.league }}-${{ matrix.run.season }}
+          path: corrected
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.run.league }}
+          SEASON: ${{ matrix.run.season }}
+        run: |
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
+            python data-raw/espn_play_fixes/fix_plays.py "$LEAGUE" "$SEASON" --publish corrected
+
+  stamp:
+    needs: publish
+    # also when one season failed to publish, because the others changed the releases
+    if: ${{ !cancelled() && needs.publish.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        league: [mbb, wbb, wnba]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Refresh the releases' timestamps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEAGUE: ${{ matrix.league }}
+        run: |
+          uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
+            python data-raw/espn_play_fixes/fix_plays.py "$LEAGUE" --stamp
