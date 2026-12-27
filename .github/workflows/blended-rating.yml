@@ -1,6 +1,7 @@
 # Publishes the `ncaa_mbb_blended_rating` and `ncaa_wbb_blended_rating` releases: one blended rating per college
 # player and season. sportsdataverse-py rates every season from committed settings (nothing is fitted here) and the
-# published stats.ncaa.org releases; data-raw/blended_rating/ checks the tables and uploads them. Started by hand.
+# published stats.ncaa.org releases; data-raw/blended_rating/ checks the tables and uploads them. Started by hand, and
+# weekly in season (December to April, `newest_only`) by a timer on the data server.
 name: Blended college rating
 
 on:
@@ -14,6 +15,10 @@ on:
       last_season:
         description: "Newest season (ending year)"
         default: "2027"
+      newest_only:
+        description: "Check every season, publish only the newest one"
+        type: boolean
+        default: false
       dry_run:
         description: "Build and check only, publish nothing"
         type: boolean
@@ -49,6 +54,12 @@ jobs:
       - uses: astral-sh/setup-uv@v8.1.0
       - run: uv sync --frozen --no-dev --python 3.13
         working-directory: py
+      - name: Test the refresh checks
+        if: github.event_name == 'pull_request'
+        working-directory: py
+        run: |
+          PYTHONPATH=. uv run --frozen --no-dev --with 'pytest>=8,<10' python -m pytest -q -c /dev/null --rootdir=/tmp \
+            ../data/data-raw/blended_rating/test_refresh.py
       - name: Rate every season
         working-directory: py
         env:
@@ -64,9 +75,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LEAGUE: ${{ matrix.league }}
           PUBLISH: ${{ github.event_name == 'workflow_dispatch' && !inputs.dry_run }}
+          NEWEST: ${{ inputs.newest_only || false }}
         run: |
           args=(--league "$LEAGUE" --tables ../tables --inputs ../inputs --out ../release)
           if [ "$PUBLISH" = true ]; then args+=(--publish); fi
+          if [ "$NEWEST" = true ]; then args+=(--newest-only); fi
           PYTHONPATH=. uv run --frozen --no-dev python ../data/data-raw/blended_rating/publish.py "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
