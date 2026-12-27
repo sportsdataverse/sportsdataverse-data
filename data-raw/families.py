@@ -74,8 +74,8 @@ _PARKS: list[tuple[str, dict]] = [
     (
         "mlb_parks",
         {
-            "title": "MLB ballpark dimensions by venue and season",
-            "provider": "the MLB Stats API's per-season venue `fieldInfo`, with cited curated corrections where it lags a fence move",
+            "title": "MLB ballpark dimensions by venue and season, and outfield wall outlines",
+            "provider": "the MLB Stats API's per-season venue `fieldInfo`, with cited curated corrections where it lags a fence move; and USGS 3DEP airborne lidar for the outlines",
             "raw": ("sdv-reference-data", "`fetch()` in `sdv_reference/parks/mlb.py` snapshots the venues into `raw/mlb_parks/`"),
             "build": ("sdv-reference-data", "`scripts/pipeline/20_build_tables.sh mlb_parks` (offline, from `raw/` and `curated/mlb_park_overrides.csv`)"),
             "publish": "`scripts/pipeline/30_publish_releases.sh mlb_parks` in sdv-reference-data",
@@ -84,7 +84,10 @@ _PARKS: list[tuple[str, dict]] = [
                 "A **reference table**, not observations: one row per MLB-used venue per season (2001 on; the API repeats one undated "
                 "record per venue before that), with the seven outfield fence distances in feet, capacity, turf, roof, azimuth, "
                 "elevation, location and the Retrosheet park id. Where the API lags a real fence change (Camden 2022, Petco 2013-14, "
-                "T-Mobile, Comerica), a cited correction wins. Schema: sdv-reference-data `CONTRACT.md`."
+                "T-Mobile, Comerica), a cited correction wins. `mlb_park_outlines` is a second table: the shape of the outfield wall at "
+                "21 parks, one point every half degree from the left-field line to the right-field line, with the seasons each outline "
+                "holds for (`valid_from`, `valid_to`). It is measured in USGS lidar, good to about 3 ft, and has no wall heights. "
+                "Schemas: sdv-reference-data `CONTRACT.md`."
             ),
         },
     ),
