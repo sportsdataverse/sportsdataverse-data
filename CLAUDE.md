@@ -35,6 +35,8 @@ the live release list as authoritative.
   default; it uploads only the files whose bytes are in its manifest.
 - `.github/workflows/ncaa-espn-game-ids.yml` fills in `espn_game_id` for games the published `ncaa_{mbb,wbb}_pbp`, `_possessions`, `_shots`,
   `_player_box` and `_team_box` lack it for (`data-raw/ncaa_espn_game_ids/`). By hand only, dry run by default, same manifest rule.
+- `.github/workflows/ncaa-possessions.yml` recounts the possessions in the published `ncaa_{mbb,wbb}_pbp`, `_possessions` and `_matchup_stints` of 2010 to 2026
+  (`data-raw/ncaa_possessions/`). By hand only, dry run by default; a season can't be recounted twice.
 - `.github/workflows/espn-spread-sign.yml` gives `game_spread` its sign in the ESPN basketball play-by-play seasons published without it
   (`data-raw/espn_spread_sign/`). By hand only, dry run by default.
 - `.github/workflows/espn-play-fixes.yml` corrects 27 past games in the ESPN basketball plays, shots and boxes, cell by cell (`data-raw/espn_play_fixes/`).
