@@ -95,8 +95,10 @@ jobs:
           LEAGUE: ${{ matrix.run.league }}
           SEASON: ${{ matrix.run.season }}
         run: |
+          retry=()
+          if (( GITHUB_RUN_ATTEMPT > 1 )); then retry+=(--resume); fi
           uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
-            python data-raw/espn_play_fixes/fix_plays.py "$LEAGUE" "$SEASON" --publish corrected
+            python data-raw/espn_play_fixes/fix_plays.py "$LEAGUE" "$SEASON" --publish corrected "${retry[@]}"
 
   stamp:
     needs: publish

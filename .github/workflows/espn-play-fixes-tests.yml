@@ -1,0 +1,25 @@
+name: ESPN play fix checks
+
+on:
+  pull_request:
+    paths:
+      - 'data-raw/espn_play_fixes/**'
+      - '.github/workflows/espn-play-fixes*.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  captures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+      - name: Check captured release rows offline
+        working-directory: data-raw/espn_play_fixes
+        run: |
+          uv run --no-project --python 3.13 --with-requirements ../ncaa_swapped_scores/requirements.txt \
+            python -m unittest -v test_fix_plays

@@ -7,6 +7,7 @@ nothing else. It stops when a file holds neither the old values nor the new ones
 One season at a time, all its tables. `--build` downloads the files, corrects them and checks them. `--publish` uploads
 them, each only while the release still holds the file it was built from.
 
+    python fix_plays.py mbb --audit                    # read-only, no corrected files
     python fix_plays.py mbb 2013 --build corrected      # uploads nothing
     python fix_plays.py mbb 2013 --publish corrected
     python fix_plays.py mbb --stamp                     # after the last season: refresh the releases' timestamps
@@ -15,54 +16,88 @@ them, each only while the release still holds the file it was built from.
 import argparse
 import gzip
 import json
-import math
+import re
 import subprocess
 import sys
 import tempfile
+from contextlib import redirect_stdout
 from pathlib import Path
 
 import polars as pl
 from sportsdataverse._rds import _column_writer, _RdsWriter
 
-sys.path[:0] = [str(Path(__file__).parents[1] / d) for d in ("espn_spread_sign", "ncaa_swapped_scores")]
+sys.path.insert(0, str(Path(__file__).parents[1] / "ncaa_swapped_scores"))
+sys.path.insert(0, str(Path(__file__).parents[1] / "espn_spread_sign"))
 from fix_scores import REPO, download, released_digests, sha256, upload
 from fix_sign import write_csv
 from games import GAMES, LEAGUES, TABLES, loader_of, tag_of
+from review import PLAN_SHA256, READY, inspect_table, plan
 
-CELLS = Path(__file__).with_name("cells.parquet")
 #: parquet last: the daily build compares its own parquet with the released one to decide whether to upload.
 EXTENSIONS = ("csv", "csv.gz", "rds", "parquet")
 #: what each file was built from, kept beside the corrected files
 SOURCES = "sources.json"
 
 
-def same(a: object, b: object) -> bool:
-    """Equal, or for a number with decimals the same to six places: win probability differs by less between machines."""
-    if isinstance(a, float) and isinstance(b, float):
-        return math.isclose(a, b, rel_tol=0, abs_tol=1e-6)
-    return a == b
+def assets(stem: str, released: dict[str, str]) -> dict[str, str]:
+    """All captured tables ship in three formats. Never patch only a subset."""
+    found = {n: d for n, d in released.items() if n.split(".")[0] == stem}
+    fixed = {f"{stem}.parquet", f"{stem}.rds"}
+    if set(found) not in (fixed | {f"{stem}.csv"}, fixed | {f"{stem}.csv.gz"}):
+        sys.exit(f"{stem}: insufficient or unexpected files: {sorted(found)}")
+    if not all(isinstance(d, str) and re.fullmatch("[0-9a-f]{64}", d) for d in found.values()):
+        sys.exit(f"{stem}: missing or malformed asset digest")
+    return {f"{stem}.{e}": found[f"{stem}.{e}"] for e in EXTENSIONS if f"{stem}.{e}" in found}
+
+
+def audit(league: str, season: int | None, local: Path | None) -> None:
+    """Check all requested parquets against the public release and print one JSON record per table."""
+    cells = plan(league, season)
+    failed = False
+    for (year, table), part in cells.group_by("season", "table", maintain_order=True):
+        tag, stem = tag_of(league, table), f"{TABLES[table][1]}_{year}"
+        name = f"{stem}.parquet"
+        info = dict(league=league, season=year, table=table, file=name)
+        try:
+            digest = assets(stem, released_digests(tag))[name]
+            info["sha256"] = digest
+            with tempfile.TemporaryDirectory() as tmp:
+                if local is None:
+                    with redirect_stdout(sys.stderr):
+                        download(tag, name, Path(tmp))
+                    path = Path(tmp) / name
+                else:
+                    path = local / table / "parquet" / name
+                actual = sha256(path)
+                if actual != digest:
+                    info.update(state="stale", observed_sha256=actual)
+                else:
+                    columns = sorted({"game_id", "team_id", *part["column"]})
+                    parquet = pl.scan_parquet(path)
+                    available = parquet.collect_schema().names()
+                    data = parquet.select(c for c in columns if c in available).collect()
+                    info.update(inspect_table(data, part)[0])
+        except (OSError, SystemExit, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
+            info.update(state="insufficient", reason=str(exc))
+        except (pl.exceptions.PolarsError, TypeError, ValueError, KeyError) as exc:
+            info.update(state="malformed", reason=str(exc))
+        print(json.dumps(info), flush=True)
+        failed |= info["state"] not in READY
+    if failed:
+        sys.exit("audit blocked: inspect the reported tables before building")
 
 
 def corrected(released: pl.DataFrame, cells: pl.DataFrame, name: str) -> pl.DataFrame:
-    """The table with the new values. It must hold the old value in every listed cell, or the new one in every cell."""
-    places = released.select("game_id", row=pl.int_range(pl.len(), dtype=pl.Int64).over("game_id")).with_row_index("at")
-    cells = cells.join(places, on=["game_id", "row"], how="left", maintain_order="left")
-    if cells["at"].null_count():
-        sys.exit(f"{name}: a game is missing or has fewer rows")
-    new, is_old, is_new = released, True, True
-    for (column,), part in cells.group_by("column", maintain_order=True):
-        now = released[column].gather(part["at"]).to_list()
-        before, after = ([json.loads(v) for v in part[side]] for side in ("before", "after"))
-        is_old &= all(map(same, now, before))
-        is_new &= all(map(same, now, after))
-        # a cell listed with the same value twice only says which row this is
-        moved = [i for i, (x, y) in enumerate(zip(before, after, strict=True)) if x != y]
-        values = pl.Series([after[i] for i in moved], dtype=released.schema[column])
-        new = new.with_columns(released[column].scatter(part["at"].gather(moved), values))
-    if is_new:
+    """Apply only a fully matched preimage. A fully corrected table is a no-op."""
+    report, located = inspect_table(released, cells)
+    if report["state"] == "after":
         return released
-    if not is_old:
-        sys.exit(f"{name} holds other values than the ones checked: look at it by hand")
+    if report["state"] != "before":
+        sys.exit(f"{name}: {json.dumps(report)}")
+    new = released.clone()
+    for (column,), part in located.filter(pl.col("before") != pl.col("after")).group_by("column"):
+        values = pl.Series([json.loads(v) for v in part["after"]], dtype=released.schema[column])
+        new = new.with_columns(released[column].scatter(part["at"], values))
     return new
 
 
@@ -109,12 +144,10 @@ def write_rds(source: Path, target: Path, old: pl.DataFrame, new: pl.DataFrame) 
 
 
 def build_table(league: str, season: int, table: str, cells: pl.DataFrame, out: Path) -> dict[str, dict[str, str]]:
-    """Correct one table's files into ``out`` and name them, or no file when the release is corrected already."""
+    """Check one table and record all its digests, including unchanged companions."""
     tag, stem = tag_of(league, table), f"{TABLES[table][1]}_{season}"
-    digests = {n: d for n, d in released_digests(tag).items() if n.split(".")[0] == stem}
-    names = [f"{stem}.{e}" for e in EXTENSIONS if f"{stem}.{e}" in digests]
-    if set(names) != set(digests) or {f"{stem}.rds", f"{stem}.parquet"} - set(names):
-        sys.exit(f"not the files expected: {sorted(digests)}")
+    digests = assets(stem, released_digests(tag))
+    names = list(digests)
     # everything the release holds today is in its parquet, so that one is kept
     kept = out / "released"
     kept.mkdir(parents=True, exist_ok=True)
@@ -128,58 +161,93 @@ def build_table(league: str, season: int, table: str, cells: pl.DataFrame, out: 
     parquet = fetch(names[-1], kept)
     old = pl.read_parquet(parquet)
     new = corrected(old, cells, f"{league} {stem}")
-    if new is old:
-        parquet.unlink()
-        return {}
-    check(old, new, cells, stem)
-    new.write_parquet(out / parquet.name)
-    assert pl.read_parquet(out / parquet.name).equals(new), f"{parquet.name}: the written file differs"
+    if new is not old:
+        check(old, new, cells, stem)
+        new.write_parquet(out / parquet.name)
+        assert pl.read_parquet(out / parquet.name).equals(new), f"{parquet.name}: the written file differs"
     for n in names[:-1]:
         with tempfile.TemporaryDirectory() as tmp:
             write = write_rds if n.endswith(".rds") else write_csv
-            write(fetch(n, Path(tmp)), out / n, old, new)
+            # Even an already-correct parquet may have stale companion files.
+            target = out / n if new is not old else Path(tmp) / f"check-{n}"
+            write(fetch(n, Path(tmp)), target, old, new)
+    if new is old:
+        parquet.unlink()
+        return {n: {"tag": tag, "before": digests[n], "after": digests[n]} for n in names}
     return {n: {"tag": tag, "before": digests[n], "after": sha256(out / n)} for n in names}
 
 
 def build(league: str, season: int, out: Path) -> None:
     """Leave the season's corrected files in ``out`` with `sources.json`."""
-    cells = pl.read_parquet(CELLS).filter(pl.col("league") == league, pl.col("season") == season)
+    if out.exists() and any(out.iterdir()):
+        sys.exit("build into a fresh folder to avoid reusing an earlier manifest")
+    cells = plan(league, season)
     files: dict[str, dict[str, str]] = {}
     for table in TABLES:
         part = cells.filter(pl.col("table") == table)
         if part.height:
             done = build_table(league, season, table, part, out)
             print(
-                f"{league} {season} {table}: {len(done)} files" if done else f"{table} is corrected already", flush=True
+                f"{league} {season} {table}: {len(done)} files"
+                if any(v["before"] != v["after"] for v in done.values())
+                else f"{table} is corrected already",
+                flush=True,
             )
             files |= done
-    (out / SOURCES).write_text(json.dumps({"league": league, "season": season, "files": files}))
+    (out / SOURCES).write_text(json.dumps({"league": league, "season": season, "plan": PLAN_SHA256, "files": files}))
 
 
-def publish(league: str, season: int, folder: Path) -> None:
-    if not (folder / SOURCES).exists():
+def unique_keys(pairs: list[tuple]) -> dict:
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        sys.exit("duplicate key in sources.json")
+    return data
+
+
+def publish(league: str, season: int, folder: Path, resume: bool = False) -> None:
+    """Verify the whole season, including unchanged tables, before the first upload."""
+    cells = plan(league, season)
+    if not (folder / SOURCES).is_file():
         sys.exit(f"no {SOURCES} in {folder}: build the season again")
-    built = json.loads((folder / SOURCES).read_text())
-    if (built["league"], built["season"]) != (league, season):
-        sys.exit(f"these files are {built['league']} {built['season']}")
+    built = json.loads((folder / SOURCES).read_text(), object_pairs_hook=unique_keys)
+    if (built.get("league"), built.get("season"), built.get("plan")) != (league, season, PLAN_SHA256):
+        sys.exit("season or patch differs: build the season again")
     files = built["files"]
-    wrong = [n for n, v in files.items() if sha256(folder / n) != v["after"]]
-    if wrong:
-        sys.exit(f"not the checked bytes: {wrong}")
-    # all of the season or none of it: the boxes and the shots are made from the plays
-    released = {tag: released_digests(tag) for tag in {v["tag"] for v in files.values()}}
-    moved = [n for n, v in files.items() if released[v["tag"]].get(n) not in (v["before"], v["after"], None)]
-    if moved:
-        sys.exit(f"published since the build, so not touched: {moved}")
-    for n, v in files.items():
-        upload(folder / n, v["before"], v["tag"])
-    print(f"{league} {season}: {len(files)} files published")
+    changes = {}
+    checked = set()
+    for table in TABLES:
+        if table not in cells["table"]:
+            continue
+        stem, tag = f"{TABLES[table][1]}_{season}", tag_of(league, table)
+        group = {n: v for n, v in files.items() if n.split(".")[0] == stem}
+        before = assets(stem, {n: v["before"] for n, v in group.items()})
+        after = assets(stem, {n: v["after"] for n, v in group.items()})
+        released = {n: d for n, d in released_digests(tag).items() if n.split(".")[0] == stem}
+        if set(released) - set(before):
+            sys.exit(f"{stem}: new formats since build")
+        for name in before:
+            checked.add(name)
+            if group[name]["tag"] != tag:
+                sys.exit(f"{name}: unexpected release tag")
+            changed = before[name] != after[name]
+            if changed:
+                if sha256(folder / name) != after[name]:
+                    sys.exit(f"{name}: not the checked bytes")
+                changes[name] = group[name]
+            if released.get(name) not in (before[name], after[name]):
+                if not (resume and changed and name not in released):
+                    sys.exit(f"{name}: missing or replaced since the build")
+    if set(files) != checked:
+        sys.exit("unexpected files in sources.json")
+    for name, values in changes.items():
+        upload(folder / name, values["before"], values["tag"])
+    print(f"{league} {season}: {len(changes)} files published")
 
 
 def stamp(league: str) -> None:
     from sportsdataverse.release import upload_release_sidecars
 
-    changed = pl.read_parquet(CELLS).filter(pl.col("league") == league)["table"].unique().to_list()
+    changed = plan(league)["table"].unique().to_list()
     for table in changed:
         upload_release_sidecars(
             tag_of(league, table),
@@ -190,21 +258,35 @@ def stamp(league: str) -> None:
 
 
 def main() -> None:
+    if sys.flags.optimize:
+        sys.exit("assertions must be enabled for release checks")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("league", choices=LEAGUES)
     parser.add_argument("season", type=int, nargs="?")
-    parser.add_argument("--build", type=Path, metavar="FOLDER", help="correct a season's files into FOLDER")
-    parser.add_argument("--publish", type=Path, metavar="FOLDER", help="upload the season's files from FOLDER")
-    parser.add_argument("--stamp", action="store_true", help="refresh the releases' timestamps")
+    parser.add_argument("--local", type=Path, help="audit producer files under TABLE/parquet/ against GitHub digests")
+    parser.add_argument("--resume", action="store_true", help="allow a changed asset missing after interrupted upload")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--audit", action="store_true", help="inspect released parquets without making corrections")
+    action.add_argument("--build", type=Path, metavar="FOLDER", help="correct a season's files into FOLDER")
+    action.add_argument("--publish", type=Path, metavar="FOLDER", help="upload the season's files from FOLDER")
+    action.add_argument("--stamp", action="store_true", help="refresh the releases' timestamps")
     args = parser.parse_args()
-    if args.season and (args.league, args.season) not in GAMES:
+    if args.local and not args.audit:
+        parser.error("--local requires --audit")
+    if args.resume and not args.publish:
+        parser.error("--resume requires --publish")
+    if args.stamp and args.season is not None:
+        parser.error("--stamp is league-wide")
+    if args.season is not None and (args.league, args.season) not in GAMES:
         sys.exit(f"{args.league} {args.season} has no game to correct")
-    if args.stamp:
+    if args.audit:
+        audit(args.league, args.season, args.local)
+    elif args.stamp:
         stamp(args.league)
     elif args.season and args.build:
         build(args.league, args.season, args.build)
     elif args.season and args.publish:
-        publish(args.league, args.season, args.publish)
+        publish(args.league, args.season, args.publish, args.resume)
     else:
         parser.error("give a season with --build or --publish, or --stamp")
 

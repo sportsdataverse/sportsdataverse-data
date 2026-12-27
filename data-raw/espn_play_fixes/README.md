@@ -29,8 +29,53 @@ after, as JSON. Both sides are builds of the same saved ESPN pages, by sportsdat
 - **rds:** every column in the released file must be what the parquet gives. Changed columns are replaced, and every other
   byte stays.
 
-Run it from [the workflow](../../.github/workflows/espn-play-fixes.yml). It is a dry run unless `dry_run` is unticked. It
-works only on files built with 83f1bcbc or a later version without #2081, so on any older file it stops. Nothing is
-uploaded until all nine seasons have been built. A season is skipped if one of its files was replaced after the build. The new
-files, and the parquet files they replace, are kept with the run for 90 days: if an upload breaks off, re-run the
-failed job and it goes on from them.
+## Check the release before scheduling work
+
+Run the following in this directory, with the dependencies in
+[`requirements.txt`](../ncaa_swapped_scores/requirements.txt) and authenticated GitHub CLI access.
+
+```sh
+python fix_plays.py mbb --audit > mbb.jsonl
+python fix_plays.py wbb --audit > wbb.jsonl
+python fix_plays.py wnba --audit > wnba.jsonl
+```
+
+This reads the public asset list and the parquet files. It never builds, uploads, or stamps a release.
+To check just one season from a producer checkout, use for example
+`python fix_plays.py mbb 2013 --audit --local /path/to/hoopR-mbb-data/mbb`. Local files under
+`TABLE/parquet/` must have GitHub's current SHA-256. A missing local file never falls back to a download.
+
+The report has one JSON line per table and the command exits nonzero if any table is blocked.
+A passing parquet audit still requires the full CSV and RDS comparisons before publication.
+
+| State | Action |
+|:--|:--|
+| `before` | All edits match the captured baseline. Eligible for a later dry run. |
+| `after` | All edits match the captured fix. Verify companion files and leave the table alone. |
+| `partial` | Old and new values coexist. Recover the consistent source before trying again. |
+| `conflict` | At least one value matches neither capture. Compare the example for each game and field with the source. |
+| `stale` | The file does not match the release digest. Refresh the local copy or repeat the audit. |
+| `insufficient`, `duplicate`, `malformed` | Check missing assets, game row counts, keys, schema and formats. |
+
+Older possessions and second-chance counts can differ even when the teams and play IDs match. In that case
+wait for a compatible upstream release (83f1bcbc or later), then repeat the audit. Never substitute the current
+values into the before column or infer points for a truncated game. Each table must match one complete side.
+If the source actually changed, review both builds, the plan checksum in `review.py`, and the affected game
+counts in `rows.json` together. The counts come from the corresponding SHA-verified release parquets.
+Shots can have repeated free throws at the same clock, so their row positions and identity cells matter.
+
+## Operator checks
+
+Run [the manual workflow](../../.github/workflows/espn-play-fixes.yml) only when ready. It defaults to a dry run.
+Each season requires a fresh output folder. Nothing uploads until all nine seasons have been built and checked.
+The plan records the parquet, CSV (plain or gzip) and RDS digests even for already-correct tables. Before the
+first upload of a season, every file must still match its recorded source or result. If one moved, stop and
+repeat the checks. Release updates are separate operations, so keep competing publishers idle throughout.
+
+Corrected files and replaced parquets are kept for 90 days. If an upload breaks off between deletion and
+replacement, re-run the failed publish job with its original artifact. Only a retry (`--resume` from the CLI)
+may restore a missing changed file. A missing unchanged companion still blocks publication.
+
+Run `python -m unittest test_fix_plays` for offline checks. `team_boxes.json` contains column projections,
+types and source SHA-256s for the released MBB 2013, WBB 2009 and WNBA 2003 team boxes, plus release digests
+for the WNBA retry tests. The tests use the two builds in `cells.parquet` and never contact GitHub.
