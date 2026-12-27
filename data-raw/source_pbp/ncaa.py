@@ -1,5 +1,6 @@
-"""Build the four `source_ncaa_*_pbp` releases from saved stats.ncaa.org pages, and publish them once.
+"""Build the four `source_ncaa_*_pbp` releases from saved stats.ncaa.org pages, and keep the current season up to date.
 
+    python data-raw/source_pbp/ncaa.py refresh SOURCE [--season YYYY] [--publish] [--force] [--allow-drops]   # daily
     python data-raw/source_pbp/ncaa.py plan  [SOURCE ...] [--seasons YYYY ...]        # seasons and commits, as JSON
     python data-raw/source_pbp/ncaa.py build SOURCE SEASON [--commit SHA] [--out DIR]
     python data-raw/source_pbp/ncaa.py publish SOURCE --built DIR [--publish]         # without --publish: check only
@@ -7,8 +8,11 @@
 Pages come only from the raw repositories on GitHub. Nothing here requests stats.ncaa.org.
 
 `build` downloads a season's saved games (each checked against its git hash), writes one row per row of the page, and
-then compares the finished file with the pages, read a second time by an unrelated parser. `publish` puts every season
-in a draft release, verifies each file there, and only then makes the release public. It refuses a release that exists.
+then compares the finished file with the pages, read a second time by an unrelated parser. `refresh` does that for the
+newest season when its saved games changed, and swaps the file in under the same guards as the other sources
+(`refresh.py`). `publish` was the first upload: it puts every season
+in a draft release, verifies each file there, and only then makes the release public. It refuses a release
+that exists.
 """
 
 import argparse
@@ -30,7 +34,20 @@ import pyarrow.parquet as pq
 
 from ncaa_check import differences, second_reading
 from ncaa_pages import BASEBALL, BASKETBALL, COLUMNS, FOOTBALL, Layout, is_play, missing_periods, rows
-from refresh import REPO, Refused, asset_sha, download, fingerprint, gh_api, run, sha256
+from refresh import (
+    REPO,
+    Refused,
+    asset_sha,
+    download,
+    fingerprint,
+    gh_api,
+    open_release,
+    options,
+    put_season,
+    run,
+    run_one,
+    sha256,
+)
 
 GAMES_PER_CHUNK = 200
 # source: (release tag, raw repo, sport, season folders, league, years to add to a folder's name to get the season)
@@ -173,18 +190,39 @@ def check_season(sport, paths, path, pool):
     return found, values
 
 
-def build(source, season, commit, work, out, workers=None):
-    """Build and check one season. Returns its manifest record, also written beside the file."""
+class NoPlays(RuntimeError):
+    """No game of the season has a play yet."""
+
+
+def games_of(source, season, commit, tree, work):
+    """(the season's game files, how many saved games of other divisions are left out)"""
     _, repo, sport, *_ = SOURCES[source]
-    tree, day = list_commit(repo, commit, work)
-    files, others = seasons_in(source, tree).get(season), 0
+    files = seasons_in(source, tree).get(season)
     if not files:
         raise RuntimeError(f"no {season} games in {repo}")
-    if sport == BASEBALL:
-        schedule = BASEBALL_SCHEDULE.format(season)
-        download(repo, commit, [schedule], tree, f"{work}/raw")
-        files, others = division_one(files, f"{work}/raw/{schedule}")
-    files.sort(key=lambda f: int(contest(f)))
+    if sport != BASEBALL:
+        return files, 0
+    schedule = BASEBALL_SCHEDULE.format(season)
+    if schedule not in tree:
+        raise RuntimeError(f"{repo} has {season} games but no {season} schedule to tell their division")
+    download(repo, commit, [schedule], tree, f"{work}/raw")
+    return division_one(files, f"{work}/raw/{schedule}")
+
+
+def build(source, season, commit, work, out, workers=None):
+    """Build and check one season of a commit. Returns its manifest record, also written beside the file."""
+    tree, day = list_commit(SOURCES[source][1], commit, work)
+    files, others = games_of(source, season, commit, tree, work)
+    record = {"source": source, **build_games(source, season, files, (commit, day, tree), work, out, workers), "games_in_other_divisions": others}
+    pathlib.Path(f"{out}/{season}.json").write_text(json.dumps(record))
+    return record
+
+
+def build_games(source, season, files, listing, work, out, workers=None):
+    """Build `files` into the season's parquet file, check it, and return its manifest record."""
+    _, repo, sport, *_ = SOURCES[source]
+    commit, day, tree = listing
+    files = sorted(files, key=lambda f: int(contest(f)))
     download(repo, commit, files, tree, f"{work}/raw")
     paths = [f"{work}/raw/{f}" for f in files]
     file = f"play_by_play_{season}.parquet"
@@ -193,17 +231,15 @@ def build(source, season, commit, work, out, workers=None):
     with ProcessPoolExecutor(workers, multiprocessing.get_context("forkserver")) as pool:
         counts = write_season(sport, paths, path, pool)
         if not counts["plays"]:
-            raise RuntimeError(f"{source} {season}: no plays")
+            raise NoPlays(f"{source} {season}: no plays")
         differ, values = check_season(sport, paths, path, pool)
     if differ:
         raise RuntimeError(f"{source} {season}: {len(differ)} differences from the pages, e.g. {differ[:3]}")
     second_reader(path, sport, counts)
-    record = {
-        "source": source,
+    return {
         "file": file,
         "season": season,
         **counts,
-        "games_in_other_divisions": others,
         "columns": len(COLUMNS[sport]) + 1,
         "values_compared": values,
         "differences": 0,
@@ -213,8 +249,6 @@ def build(source, season, commit, work, out, workers=None):
         "commit_date": day,
         "source_files_sha256": fingerprint(files, tree),
     }
-    pathlib.Path(f"{out}/{season}.json").write_text(json.dumps(record))
-    return record
 
 
 def second_reader(path, sport, counts):
@@ -235,9 +269,9 @@ def second_reader(path, sport, counts):
 # --- publish -----------------------------------------------------------------------------------------------------
 
 
-def release_notes(source, files):
+def release_notes(source, manifest):
     _, _, sport, _, league, shift = SOURCES[source]
-    day = datetime.date.fromisoformat(files[0]["commit_date"]).strftime("%B %-d, %Y")
+    files = manifest["files"]
     empty = sum(len(f["games_without_plays"]) + len(f["games_without_page"]) for f in files)
     short = sum(len(f["games_missing_periods"]) for f in files)
     lines = [
@@ -245,7 +279,7 @@ def release_notes(source, files):
         "",
         f"- Seasons {files[0]['season']} to {files[-1]['season']}, named by the year the season {'starts' if shift else 'ends'}.",
         f"- {sum(f['plays'] for f in files):,} plays from {sum(f['games'] for f in files) - empty:,} games.",
-        f"- Built from the pages saved by {day}, and not refreshed. A season still being played is there only up to that day.",
+        "- The current season's file is refreshed daily when new games were saved.",
         "- Every value is the page's own text. Nothing is parsed, repaired, reordered or modeled. For cleaned play-by-play, use the `ncaa_*_pbp` releases.",
         "- One column is added: `source_game_id`, the site's contest id.",
     ]
@@ -338,7 +372,7 @@ def publish(source, folder, work, really, expected=None):
     pathlib.Path(f"{work}/manifest.json").write_text(json.dumps(manifest, indent=1))
     pathlib.Path(f"{work}/timestamp.json").write_text(json.dumps({"last_updated": now.strftime("%Y-%m-%d %H:%M:%S %Z")}) + "\n")
     notes = f"{work}/notes.md"
-    pathlib.Path(notes).write_text(release_notes(source, manifest["files"]))
+    pathlib.Path(notes).write_text(release_notes(source, manifest))
     files = [f"{folder}/{r['file']}" for r in records] + [f"{work}/manifest.json", f"{work}/timestamp.json"]
     size = sum(map(os.path.getsize, files)) / 1e6
     summary = (
@@ -365,6 +399,36 @@ def publish(source, folder, work, really, expected=None):
     if release["draft"] or release["tag_name"] != tag or uploaded(release) != want:
         raise RuntimeError(f"{tag}: the published release does not hold the built files")
     return f"{summary} [published]"
+
+
+# --- the daily refresh -------------------------------------------------------------------------------------------
+
+
+def refresh_season(source, work, out, season=None, publish=False, force=False, allow_drops=False):
+    """Refresh one source's newest season, or `season`, and return a one-line result."""
+    tag, repo, sport, *_ = SOURCES[source]
+    commit = head(repo)
+    tree, day = list_commit(repo, commit, work)
+    assets, manifest = open_release(tag, work, publish)
+    published = {f["season"]: f for f in manifest["files"]}
+    newest = max(seasons_in(source, tree))
+    if not season and newest < max(published):
+        raise Refused(f"{source}: {repo} has no games for {max(published)}, the newest published season")
+    season = season or newest
+    files, others = games_of(source, season, commit, tree, work)
+    entry = published.get(season)
+    same_games = entry and (entry["source_files_sha256"], entry["games_in_other_divisions"]) == (fingerprint(files, tree), others)
+    if not force and same_games and asset_sha(assets.get(entry["file"])) == entry["sha256"]:
+        return f"{source} {season}: no change in the saved games"
+    try:
+        record = build_games(source, season, files, (commit, day, tree), work, out)
+    except NoPlays:
+        if entry:
+            raise Refused(f"{source} {season}: the saved games no longer hold any plays") from None
+        return f"{source} {season}: {len(files)} games saved, no plays yet"
+    record["games_in_other_divisions"] = others
+    types = dict.fromkeys(COLUMNS[sport], "string")
+    return put_season(source, (tag, assets, manifest), record, types, release_notes, work, out, publish, allow_drops)
 
 
 # --- command line ------------------------------------------------------------------------------------------------
@@ -396,11 +460,16 @@ def main():
     p.add_argument("--commit", help="default: the raw repository's newest")
     p.add_argument("--out", default="build/source_pbp")
     p.add_argument("--workers", type=int)
+    p = commands.add_parser("refresh")
+    p.add_argument("source", choices=SOURCES)
+    options(p)
     p = commands.add_parser("publish")
     p.add_argument("source", choices=SOURCES)
     p.add_argument("--built", required=True, help="folder with every season's built files")
     p.add_argument("--publish", action="store_true", help="upload; without it the files are only checked")
     a = ap.parse_args()
+    if a.command == "refresh":
+        run_one(a, refresh_season)
     if a.command == "plan":
         if unknown := set(a.sources) - SOURCES.keys():
             ap.error(f"unknown sources {sorted(unknown)}")

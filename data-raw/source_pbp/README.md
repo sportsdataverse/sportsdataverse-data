@@ -34,12 +34,12 @@ A season file is replaced only after:
    workflow for that source with `allow_drops`.
 
 The new copy is uploaded under a temporary name and verified before it takes the old one's place. `manifest.json`
-records, for each refreshed season, the raw commit and a hash of the raw files it was built from (`source_files_sha256`).
+records, for each refreshed season, the raw commit and a hash of the raw files it was built from (`source_files_sha256`). The manifest's top-level `commit` is the first upload's.
 
 ## The NCAA's own site
 
-Four more releases hold play-by-play as stats.ncaa.org prints it. They were built once and are not part of the daily
-refresh.
+Four more releases hold play-by-play as stats.ncaa.org prints it. The daily refresh includes them: `ncaa.py refresh`
+rebuilds the newest season when its saved games changed, under the same three guards.
 
 | Source | Release | Saved pages | Seasons are named by |
 |:--|:--|:--|:--|
@@ -63,9 +63,9 @@ file wrote it. Two columns of the page are named after the teams: `team_1` and
   reads them (`ncaa_check.py`), then opened with polars.
 - Never request stats.ncaa.org from here: only pages already saved in the raw repositories are read.
 
-`.github/workflows/source-pbp-ncaa.yml` builds every season and uploads nothing. A second run, given the first one's
-id, puts the files in a draft release, verifies them there, and only then makes it public. A published release is
-refused, so changing one needs new code on purpose.
+`.github/workflows/source-pbp-ncaa.yml` made the first upload. It builds every season and uploads nothing. A second run,
+given the first one's id, puts the files in a draft release, verifies them there, and only then makes it public. It
+refuses a release that is already public. To change one past season, dispatch the daily workflow with `season`.
 
 ## By hand
 
@@ -73,7 +73,7 @@ refused, so changing one needs new code on purpose.
 uv run --no-project --python 3.13 --with-requirements data-raw/source_pbp/requirements.txt \
   python data-raw/source_pbp/refresh.py nhl_nhl          # dry run: builds and checks into build/source_pbp/
 uv run --no-project --python 3.13 --with-requirements data-raw/source_pbp/requirements.txt \
-  python data-raw/source_pbp/ncaa.py build ncaa_mfb 2025         # builds and checks one NCAA season, same folder
+  python data-raw/source_pbp/ncaa.py refresh ncaa_mfb            # the same for an NCAA source
 uv run --no-project --python 3.13 --with-requirements data-raw/source_pbp/requirements.txt \
   python -m unittest discover -s data-raw/source_pbp     # needs network
 ```

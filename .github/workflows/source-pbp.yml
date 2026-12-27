@@ -1,4 +1,4 @@
-# Refreshes the current season's file on the 12 `source_*_pbp` releases: play-by-play exactly as each source
+# Refreshes the current season's file on the 16 `source_*_pbp` releases: play-by-play exactly as each source
 # supplies it. Code and rules: data-raw/source_pbp/. A source whose raw files did not change is left alone.
 name: Source play-by-play
 
@@ -14,7 +14,7 @@ on:
         description: "Source to refresh"
         type: choice
         default: all
-        options: [all, espn_cfb, espn_nfl, nflcom_nfl, espn_nba, nbastats_nba, espn_wnba, wnbastats_wnba, espn_mbb, espn_wbb, nhl_nhl, hockeytech_pwhl, mlbstatsapi_mlb]
+        options: [all, espn_cfb, espn_nfl, nflcom_nfl, espn_nba, nbastats_nba, espn_wnba, wnbastats_wnba, espn_mbb, espn_wbb, nhl_nhl, hockeytech_pwhl, mlbstatsapi_mlb, ncaa_mbb, ncaa_wbb, ncaa_baseball, ncaa_mfb]
       season:
         description: "Season to rebuild (empty: the current one)"
         default: ""
@@ -60,7 +60,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        source: ${{ fromJSON(inputs.source && inputs.source != 'all' && format('["{0}"]', inputs.source) || '["espn_cfb","espn_nfl","nflcom_nfl","espn_nba","nbastats_nba","espn_wnba","wnbastats_wnba","espn_mbb","espn_wbb","nhl_nhl","hockeytech_pwhl","mlbstatsapi_mlb"]') }}
+        source: ${{ fromJSON(inputs.source && inputs.source != 'all' && format('["{0}"]', inputs.source) || '["espn_cfb","espn_nfl","nflcom_nfl","espn_nba","nbastats_nba","espn_wnba","wnbastats_wnba","espn_mbb","espn_wbb","nhl_nhl","hockeytech_pwhl","mlbstatsapi_mlb","ncaa_mbb","ncaa_wbb","ncaa_baseball","ncaa_mfb"]') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -75,10 +75,14 @@ jobs:
           FORCE: ${{ inputs.force }}
           ALLOW_DROPS: ${{ inputs.allow_drops }}
         run: |
-          args=("$SOURCE")
+          # stats.ncaa.org is read from saved pages, so its four sources have their own reader
+          case "$SOURCE" in
+            ncaa_*) args=(ncaa.py refresh "$SOURCE") ;;
+            *) args=(refresh.py "$SOURCE") ;;
+          esac
           if [ -n "$SEASON" ]; then args+=(--season "$SEASON"); fi
           if [ "$DRY_RUN" != true ]; then args+=(--publish); fi
           if [ "$FORCE" = true ]; then args+=(--force); fi
           if [ "$ALLOW_DROPS" = true ]; then args+=(--allow-drops); fi
           uv run --no-project --python 3.13 --with-requirements data-raw/source_pbp/requirements.txt \
-            python data-raw/source_pbp/refresh.py "${args[@]}"
+            python "data-raw/source_pbp/${args[0]}" "${args[@]:1}"

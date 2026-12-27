@@ -122,12 +122,13 @@ def matches_git(path, blob):
 def curl(repo, commit, files, raw_dir):
     """Ask for `files` once, each to its own `.part`. Returns why some may be missing, for the log."""
     config = "".join(f'url = "https://raw.githubusercontent.com/sportsdataverse/{repo}/{commit}/{f}"\noutput = "{raw_dir}/{f}.part"\n' for f in files)
-    command = ["curl", "-sSf", "--compressed", "-Z", "--parallel-max", "24", "--retry", "4", "--retry-all-errors", "--max-time", "120", "-K", "-"]
+    command = ["curl", "-sSf", "--compressed", "-Z", "--parallel-max", "24", "--retry", "4", "--retry-all-errors", "--max-time", "120"]
+    command += ["--connect-timeout", "15", "--speed-limit", "1", "--speed-time", "30", "-K", "-"]  # 30 s without a byte is a stall: ask again
     try:
         done = subprocess.run(command, input=config.encode(), capture_output=True, timeout=CURL_SECONDS)
-    except subprocess.TimeoutExpired:  # curl can wait for the rest of the job on one transfer
-        return f"curl was stopped after {CURL_SECONDS} s"
-    return done.stderr.decode(errors="replace").strip()[-200:]
+        return done.stderr.decode(errors="replace").strip()[-200:]
+    except subprocess.TimeoutExpired as e:  # curl can wait for the rest of the job on one transfer
+        return f"curl was stopped after {CURL_SECONDS} s {(e.stderr or b'').decode(errors='replace').strip()[-200:]}".strip()
 
 
 def download(repo, commit, files, tree, raw_dir):
@@ -323,16 +324,71 @@ def note(kind, message):
     print(f"::{kind}::{message}" if os.environ.get("GITHUB_ACTIONS") else f"{kind.upper()}: {message}", flush=True)
 
 
+def open_release(tag, work, publish):
+    """(the release's files, its manifest), after finishing a swap that an earlier run left half done."""
+    _, assets = live_release(tag)
+    if publish and finish_swaps(assets):
+        _, assets = live_release(tag)
+    fetch_asset(assets["manifest.json"], f"{work}/manifest.json")
+    return assets, json.loads(pathlib.Path(f"{work}/manifest.json").read_text())
+
+
+def put_season(source, release, record, types, notes, work, out, publish, allow_drops):
+    """Put a built and checked season on its release, unless published games would go. Returns a one-line result.
+
+    `release` is (tag, assets, manifest), `types` the season's column types, and `notes` writes the release notes.
+    """
+    (tag, assets, manifest), season, file = release, record["season"], record["file"]
+    path = f"{out}/{file}"
+    old = next((f for f in manifest["files"] if f["season"] == season), None)
+    if old:
+        if old["file"] in assets:
+            fetch_asset(assets[old["file"]], f"{work}/published.parquet")
+            lost = lost_plays(plays_per_game(f"{work}/published.parquet"), plays_per_game(path))
+        else:  # a run stopped between removing the old file and naming the new one: only the totals are left
+            note("warning", f"{source} {season}: the season file is missing from the release")
+            lost = ["season total"] if record["plays"] < old["plays"] * (1 - MAX_GAME_LOSS) else []
+        if lost:
+            message = f"{source} {season}: {len(lost)} published games are gone or lost plays, e.g. {lost[:5]}"
+            if not allow_drops:
+                raise Refused(message)
+            note("warning", message)
+    for name, kind in types.items():
+        if manifest["column_types"].get(name, kind) != kind:
+            note("warning", f"{source} {season}: column {name} is now {kind}, was {manifest['column_types'][name]}")
+
+    manifest = merged_manifest(manifest, record, types)
+    pathlib.Path(f"{out}/manifest.json").write_text(json.dumps(manifest, indent=1))
+    pathlib.Path(f"{out}/notes.md").write_text(notes(source, manifest))
+    now = datetime.datetime.now(zoneinfo.ZoneInfo("America/Toronto")).strftime("%Y-%m-%d %H:%M:%S %Z")
+    pathlib.Path(f"{out}/timestamp.json").write_text(json.dumps({"last_updated": now}) + "\n")
+
+    before = f"{old['games']} games, {old['plays']:,} plays" if old else "not published yet"
+    same_file = asset_sha(assets.get(file)) == record["sha256"]
+    result = f"{source} {season}: {record['games']} games, {record['plays']:,} plays (was {before}), {record['bytes'] / 1e6:.1f} MB"
+    if same_file:
+        result += ", file unchanged"
+    if not publish:
+        return f"{result} [dry run, nothing uploaded]"
+
+    if not same_file:
+        replace_asset(tag, path)
+        replace_asset(tag, f"{out}/timestamp.json")
+    replace_asset(tag, f"{out}/manifest.json")
+    run("gh", "release", "edit", tag, "-R", REPO, "--notes-file", f"{out}/notes.md")
+    _, assets = live_release(tag)
+    wrong = [n for n, f in {"manifest.json": f"{out}/manifest.json", file: path}.items() if asset_sha(assets.get(n)) != sha256(f)]
+    if wrong or any(n.startswith("incoming_") for n in assets):
+        raise RuntimeError(f"{tag}: the release does not hold the new files: {wrong or 'a temporary copy is left'}")
+    return f"{result} [published]"
+
+
 def refresh(source, work, out, season=None, publish=False, force=False, allow_drops=False):
     """Refresh one source and return a one-line result."""
     tag, repo, *_ = SOURCES[source]
     raw_dir = f"{work}/raw"
     commit, tree = list_raw(repo, work)
-    _, assets = live_release(tag)
-    if publish and finish_swaps(assets):
-        _, assets = live_release(tag)
-    fetch_asset(assets["manifest.json"], f"{work}/manifest.json")
-    manifest = json.loads(pathlib.Path(f"{work}/manifest.json").read_text())
+    assets, manifest = open_release(tag, work, publish)
     published = {f["season"]: f for f in manifest["files"]}
 
     seasons, unscheduled = seasons_of(source, commit, tree, raw_dir)
@@ -371,23 +427,6 @@ def refresh(source, work, out, season=None, publish=False, force=False, allow_dr
         raise RuntimeError(f"{source} {season}: {report['differences']} differences from the source, e.g. {report['examples']}")
     second_reader(path, report)
 
-    old = published.get(season)
-    if old:
-        if old["file"] in assets:
-            fetch_asset(assets[old["file"]], f"{work}/published.parquet")
-            lost = lost_plays(plays_per_game(f"{work}/published.parquet"), plays_per_game(path))
-        else:  # a run stopped between removing the old file and naming the new one: only the totals are left
-            note("warning", f"{source} {season}: the season file is missing from the release")
-            lost = ["season total"] if report["plays"] < old["plays"] * (1 - MAX_GAME_LOSS) else []
-        if lost:
-            message = f"{source} {season}: {len(lost)} published games are gone or lost plays, e.g. {lost[:5]}"
-            if not allow_drops:
-                raise Refused(message)
-            note("warning", message)
-    for name, kind in report["types"].items():
-        if manifest["column_types"].get(name, kind) != kind:
-            note("warning", f"{source} {season}: column {name} is now {kind}, was {manifest['column_types'][name]}")
-
     record = {
         "file": file,
         "season": season,
@@ -404,47 +443,25 @@ def refresh(source, work, out, season=None, publish=False, force=False, allow_dr
         "commit": commit,
         "source_files_sha256": inputs,
     }
-    manifest = merged_manifest(manifest, record, report["types"])
-    pathlib.Path(f"{out}/manifest.json").write_text(json.dumps(manifest, indent=1))
-    pathlib.Path(f"{out}/notes.md").write_text(release_notes(source, manifest))
-    now = datetime.datetime.now(zoneinfo.ZoneInfo("America/Toronto")).strftime("%Y-%m-%d %H:%M:%S %Z")
-    pathlib.Path(f"{out}/timestamp.json").write_text(json.dumps({"last_updated": now}) + "\n")
-
-    before = f"{old['games']} games, {old['plays']:,} plays" if old else "not published yet"
-    same_file = asset_sha(assets.get(file)) == record["sha256"]
-    result = f"{source} {season}: {record['games']} games, {record['plays']:,} plays (was {before}), {record['bytes'] / 1e6:.1f} MB"
-    if same_file:
-        result += ", file unchanged"
-    if not publish:
-        return f"{result} [dry run, nothing uploaded]"
-
-    if not same_file:
-        replace_asset(tag, path)
-        replace_asset(tag, f"{out}/timestamp.json")
-    replace_asset(tag, f"{out}/manifest.json")
-    run("gh", "release", "edit", tag, "-R", REPO, "--notes-file", f"{out}/notes.md")
-    _, assets = live_release(tag)
-    wrong = [n for n, f in {"manifest.json": f"{out}/manifest.json", file: path}.items() if asset_sha(assets.get(n)) != sha256(f)]
-    if wrong or any(n.startswith("incoming_") for n in assets):
-        raise RuntimeError(f"{tag}: the release does not hold the new files: {wrong or 'a temporary copy is left'}")
-    return f"{result} [published]"
+    return put_season(source, (tag, assets, manifest), record, report["types"], release_notes, work, out, publish, allow_drops)
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("source", choices=SOURCES)
+def options(ap):
     ap.add_argument("--season", type=int, help="default: the newest season with game files")
     ap.add_argument("--out", default="build/source_pbp", help="folder for the built files")
     ap.add_argument("--publish", action="store_true", help="upload the result; without it nothing is changed")
     ap.add_argument("--force", action="store_true", help="rebuild although the raw files did not change")
     ap.add_argument("--allow-drops", action="store_true", help="publish although published games lost plays")
-    a = ap.parse_args()
+
+
+def run_one(a, refresh_source):
+    """Run one source's refresh, print its result for the job log and page, and exit 1 if it failed."""
     out = pathlib.Path(a.out).resolve() / a.source
     out.mkdir(parents=True, exist_ok=True)
     started, failed = time.time(), False
     with tempfile.TemporaryDirectory() as work:
         try:
-            result = refresh(a.source, work, str(out), a.season, a.publish, a.force, a.allow_drops)
+            result = refresh_source(a.source, work, str(out), a.season, a.publish, a.force, a.allow_drops)
             note("notice", f"{result}, {time.time() - started:.0f} s")
         except (Refused, RuntimeError, ValueError, KeyError) as e:
             failed, result = True, f"{a.source}: FAILED, {type(e).__name__}: {e}"
@@ -453,6 +470,14 @@ def main():
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
             f.write(f"- {result}\n")
     sys.exit(failed)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("source", choices=SOURCES)
+    options(ap)
+    a = ap.parse_args()
+    run_one(a, refresh)
 
 
 if __name__ == "__main__":
