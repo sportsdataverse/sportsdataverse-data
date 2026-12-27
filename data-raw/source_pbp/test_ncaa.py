@@ -335,7 +335,7 @@ class LiveRelease:
         self.folder, self.uploads, self.notes = pathlib.Path(folder), [], None
 
     def live_release(self, tag):
-        return {}, {p.name: {"name": p.name, "digest": f"sha256:{refresh.sha256(p)}"} for p in self.folder.iterdir()}
+        return {}, {p.name: {"id": p.name, "name": p.name, "digest": f"sha256:{refresh.sha256(p)}"} for p in self.folder.iterdir()}
 
     def fetch_asset(self, asset, path):
         shutil.copyfile(self.folder / asset["name"], path)
@@ -343,6 +343,12 @@ class LiveRelease:
     def replace_asset(self, tag, path):
         self.uploads.append(pathlib.Path(path).name)
         shutil.copyfile(path, self.folder / self.uploads[-1])
+
+    def gh_api(self, path, _, method, *fields):
+        """Delete or rename a file, as the end of a stopped swap needs."""
+        file = self.folder / path.rsplit("/", 1)[1]
+        self.uploads.append(f"{method} {file.name}")
+        file.rename(self.folder / fields[1].removeprefix("name=")) if method == "PATCH" else file.unlink()
 
     def run(self, *cmd, **_):
         assert cmd[:3] == ("gh", "release", "edit")
@@ -370,18 +376,18 @@ class Refresh(unittest.TestCase):
         self.assertIn("[published]", self.refresh([self.PLAYS]))
         self.release.uploads.clear()
 
-    def refresh(self, games, **options):
+    def refresh(self, games, source="ncaa_mfb", **options):
         listing = {g: self.saved[g] for g in games}
-        real = {n: getattr(self.release, n) for n in ("live_release", "fetch_asset", "replace_asset", "run")}
+        real = {n: getattr(self.release, n) for n in ("live_release", "fetch_asset", "replace_asset", "gh_api", "run")}
         with (
             mock.patch.multiple(refresh, **real),
-            mock.patch.multiple(ncaa, head=lambda repo: COMMITS["ncaa_mfb"], list_commit=lambda repo, commit, work: (listing, "2026-12-27")),
+            mock.patch.multiple(ncaa, head=lambda repo: COMMITS[source], list_commit=lambda repo, commit, work: (listing, "2026-12-27")),
             mock.patch.object(ncaa, "release_notes", lambda source, manifest: json.dumps([f["season"] for f in manifest["files"]])),
             # `download` runs curl through its own module, so only the release calls are replaced
             tempfile.TemporaryDirectory() as work,
             tempfile.TemporaryDirectory() as out,
         ):
-            return ncaa.refresh_season("ncaa_mfb", work, out, **{"publish": True} | options)
+            return ncaa.refresh_season(source, work, out, **{"publish": True} | options)
 
     def manifest(self):
         return json.loads((self.dir / "live/manifest.json").read_text())
@@ -420,6 +426,60 @@ class Refresh(unittest.TestCase):
         refresh.download("ncaa-mfb-football-raw", COMMITS["ncaa_mfb"], [self.EMPTY], self.saved, raw)
         pathlib.Path(raw, files[0]).parent.mkdir(parents=True)
         shutil.copyfile(pathlib.Path(raw, self.EMPTY), pathlib.Path(raw, files[0]))
+
+    def test_a_stopped_swap_is_finished_but_not_by_a_dry_run(self):
+        file, waiting = (self.dir / "live" / n for n in ("play_by_play_2021.parquet", "incoming_play_by_play_2021.parquet"))
+        file.rename(waiting)
+        self.assertIn("[dry run, nothing uploaded]", self.refresh([self.PLAYS], publish=False))
+        self.assertEqual((self.release.uploads, waiting.exists()), ([], True))
+        self.assertIn("no change", self.refresh([self.PLAYS]))
+        self.assertEqual((self.release.uploads, file.exists()), (["PATCH incoming_play_by_play_2021.parquet"], True))
+
+    def test_a_season_file_that_is_not_the_manifests_is_replaced(self):
+        file = self.dir / "live/play_by_play_2021.parquet"
+        good = file.read_bytes()
+        pq.write_table(pq.read_table(file), file, compression="none")
+        self.assertIn("[published]", self.refresh([self.PLAYS]))
+        self.assertEqual(self.release.uploads, ["play_by_play_2021.parquet", "timestamp.json", "manifest.json"])
+        self.assertEqual(file.read_bytes(), good)
+
+    def test_force_rebuilds_and_season_picks_an_older_one(self):
+        self.release.notes = None
+        self.assertIn("file unchanged [published]", self.refresh([self.PLAYS], force=True))
+        self.assertEqual((self.release.uploads, self.release.notes), (["manifest.json"], "[2020, 2021]"))
+        self.assertIn("ncaa_mfb 2021: no change", self.refresh([self.PLAYS, self.LATER], season=2021))
+
+    def test_an_upload_that_did_not_arrive_fails(self):
+        with mock.patch.object(self.release, "replace_asset", lambda tag, path: None):
+            with self.assertRaisesRegex(RuntimeError, "does not hold the new files: .'manifest.json', 'play_by_play_2026.parquet'"):
+                self.refresh([self.PLAYS, self.LATER])
+
+    def test_baseball_counts_the_games_of_other_divisions(self):
+        self.saved = tree("ncaa_baseball") | SCHEDULES
+        empty = {"seasons_without_plays": [], "column_types": {}, "mixed_columns": {}}
+        (self.dir / "live/manifest.json").write_text(
+            json.dumps(empty | {"files": [{"season": 2025, "plays": 1, "games_without_plays": [], "file": "x"}]})
+        )
+        saved = ["ncaa/raw/2026/6538508.json.gz", "ncaa/schedule_master/parquet/2026.parquet"]
+        self.assertIn("1 games, 98 plays", self.refresh(saved, "ncaa_baseball"))
+        self.assertIn("no change", self.refresh(saved, "ncaa_baseball"))
+        self.assertIn("1 games, 98 plays", self.refresh([*saved, OTHER_DIVISION], "ncaa_baseball"))
+        self.assertEqual(self.manifest()["files"][-1]["games_in_other_divisions"], 1)
+
+    def test_the_command_line_passes_its_options_on(self):
+        seen = {}
+
+        def refresh_source(source, work, out, season=None, publish=False, force=False, allow_drops=False):
+            seen.update(source=source, season=season, publish=publish, force=force, allow_drops=allow_drops)
+            return "done"
+
+        with tempfile.TemporaryDirectory() as out, mock.patch.object(ncaa, "refresh_season", refresh_source):
+            for flag in ("publish", "force", "allow_drops"):
+                command = ["ncaa.py", "refresh", "ncaa_mfb", "--season", "2021", "--out", out, f"--{flag.replace('_', '-')}"]
+                with self.subTest(flag), mock.patch("sys.argv", command), self.assertRaises(SystemExit) as stop:
+                    ncaa.main()
+                self.assertFalse(stop.exception.code)
+                self.assertEqual(seen, {"source": "ncaa_mfb", "season": 2021, "publish": False, "force": False, "allow_drops": False} | {flag: True})
 
     def test_a_vanished_game_is_refused(self):
         with self.assertRaisesRegex(refresh.Refused, "no longer hold any plays"):

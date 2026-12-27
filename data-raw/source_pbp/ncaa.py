@@ -417,7 +417,8 @@ def refresh_season(source, work, out, season=None, publish=False, force=False, a
     season = season or newest
     files, others = games_of(source, season, commit, tree, work)
     entry = published.get(season)
-    if not force and entry and entry["source_files_sha256"] == fingerprint(files, tree) and asset_sha(assets.get(entry["file"])) == entry["sha256"]:
+    same_games = entry and (entry["source_files_sha256"], entry["games_in_other_divisions"]) == (fingerprint(files, tree), others)
+    if not force and same_games and asset_sha(assets.get(entry["file"])) == entry["sha256"]:
         return f"{source} {season}: no change in the saved games"
     try:
         record = build_games(source, season, files, (commit, day, tree), work, out)

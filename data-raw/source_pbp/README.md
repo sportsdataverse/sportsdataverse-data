@@ -34,7 +34,7 @@ A season file is replaced only after:
    workflow for that source with `allow_drops`.
 
 The new copy is uploaded under a temporary name and verified before it takes the old one's place. `manifest.json`
-records, for each refreshed season, the raw commit and a hash of the raw files it was built from (`source_files_sha256`).
+records, for each refreshed season, the raw commit and a hash of the raw files it was built from (`source_files_sha256`). The manifest's top-level `commit` is the first upload's.
 
 ## The NCAA's own site
 
