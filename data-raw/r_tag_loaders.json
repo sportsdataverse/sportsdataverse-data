@@ -1845,6 +1845,12 @@
    "load_mlb_park_dimensions",
    "load_parks.R",
    false
+  ],
+  [
+   "baseballr",
+   "load_mlb_park_outlines",
+   "load_parks.R",
+   false
   ]
  ],
  "ncaa_softball_groups": [

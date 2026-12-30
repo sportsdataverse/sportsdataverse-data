@@ -1932,6 +1932,11 @@
    "sportsdataverse.mlb",
    "load_mlb_park_dimensions",
    "NOSEASON"
+  ],
+  [
+   "sportsdataverse.mlb",
+   "load_mlb_park_outlines",
+   "NOSEASON"
   ]
  ],
  "nfl_groups": [
