@@ -87,6 +87,7 @@ _PARKS: list[tuple[str, dict]] = [
                 "T-Mobile, Comerica), a cited correction wins. `mlb_park_outlines` is a second table: the shape of the outfield wall at "
                 "21 parks, one point every half degree from the left-field line to the right-field line, with the seasons each outline "
                 "holds for (`valid_from`, `valid_to`). It is measured in USGS lidar, good to about 3 ft, and has no wall heights. "
+                "Load it with `load_mlb_park_outlines()` in the development versions of `baseballr` and `sportsdataverse-py`. "
                 "Schemas: sdv-reference-data `CONTRACT.md`."
             ),
         },
