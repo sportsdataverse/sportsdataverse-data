@@ -1,6 +1,7 @@
 """Run from this folder: ``pytest test_college_tables.py``. The infoboxes are cut from real articles."""
 
 import assistants
+import baseball_pitching
 import polars as pl
 import publish
 import pytest
@@ -186,3 +187,82 @@ def test_a_stopped_nhl_upload_goes_on(tmp_path, monkeypatch):
     hub.releases[0]["assets"] = [a if a["name"] != publish.NHL_FILE else {**a, "digest": "sha256:x"} for a in assets]
     with pytest.raises(SystemExit, match="neither the old file nor the new one"):
         publish.publish_nhl(tmp_path)
+
+
+# Two real games, cut from the published files: 2021 words a pitching change "A to p for B", 2026 "A replaces B".
+GAMES = publish.HERE / "fixtures" / "baseball_pitching"
+
+
+@pytest.mark.parametrize(
+    ("season", "starters"), [(2021, {"Tyler Smith", "Ryan Twitchell"}), (2026, {"Jake Frohn", "Tyler Foster"})]
+)
+def test_pitching_lines_have_the_ncaas_hits(season, starters):
+    lines = baseball_pitching.build(season, GAMES)
+    splits = baseball_pitching.read(publish.SPLITS_TAG, season, GAMES)
+    assert baseball_pitching.against_splits(lines, splits) == {"found": 100.0, "h": 100.0}
+    assert set(lines.filter(pl.col("app_order") == 1)["name"]) == starters
+    assert lines["changes_unmatched"].sum() == 0
+
+
+def test_pitching_lines_equal_the_official_ones():
+    lines = baseball_pitching.build(2026, GAMES)
+    official = baseball_pitching.against_official(
+        lines, baseball_pitching.read("ncaa_baseball_player_stats", 2026, GAMES)
+    )
+    assert official["found"] == official["four"] == official["bf"] == 100.0
+
+
+@pytest.mark.parametrize(
+    ("play", "want"),
+    [
+        ("WILSON, A.J.", 1),
+        ("WILSON", None),  # two of them
+        ("Suarez,Danny", 2),
+        ("SUARES, D", 2),  # misspelled
+        ("Nobody, Known", None),
+    ],
+)
+def test_a_name_that_fits_two_men_fits_none(play, want):
+    assert baseball_pitching.find(play, ["Tyler Wilson", "A.J. Wilson", "Danny Suarez"]) == want
+
+
+@pytest.mark.parametrize(
+    ("fielders", "text", "moved"),
+    [
+        # contests 1656324 and 1664964 (2019): the change is written while the changing team bats
+        (["Jose Fernandez", "Abdallah Salman"], "R. Hernandez to p for J. Moore.", {"away": 1}),
+        (["Chase Maddux", "Matthew Mitchell"], "MITCHELL, N. to p.", {"away": 2}),
+        # a tie goes to the team in the field
+        (["Chase Maddux", "Nate Mitchell"], "MITCHELL, N. to p.", {"home": 1}),
+    ],
+)
+def test_a_change_moves_the_team_whose_pitcher_it_names(fielders, text, moved):
+    listed = {"home": fielders, "away": ["Anthony Becerra", "Raul Hernandez", "Nikoh Mitchell"]}
+    half = {"contest_id": "1", "outs_on_play": 0, "play_type": "walk", "description": "walked"}
+    top, bottom = {**half, "batting": "away", "fielding": "home"}, {**half, "batting": "home", "fielding": "away"}
+    change = {**top, "play_type": "substitution", "description": text}
+    men = {("1", t): [{"name": n} for n in names] for t, names in listed.items()}
+    rows, unmatched = baseball_pitching.charge(pl.DataFrame([change, top, bottom]), men)
+    assert {(t, i) for _, t, i in rows} == {(t, moved.get(t, 0)) for t in listed}
+    assert not any(unmatched.values())
+
+
+def test_broken_pitching_lines_are_refused(tmp_path):
+    lines = baseball_pitching.build(2021, GAMES)
+    with pytest.raises(SystemExit, match="failed on: fewer than 15,000 lines$"):
+        publish.check_pitching(lines, 2021)
+    twice = pl.concat([lines, lines.head(1).with_columns(h=pl.lit(0, pl.Int64), hr_a=pl.lit(1, pl.Int64))])
+    with pytest.raises(SystemExit, match="a pitcher listed twice in a game, more home runs than hits"):
+        publish.check_pitching(twice, 2021)
+    publish.write(lines, tmp_path / "lines_2021", "test", csv="csv.gz")
+    table = pl.read_parquet(tmp_path / "lines_2021.parquet")
+    publish.same_rows(table, tmp_path / "lines_2021.parquet")
+
+
+def test_the_splits_description_is_corrected_once():
+    old = "\n".join(["**NCAA baseball**", *publish.SPLITS_NOTE, "the rest"])
+    new = publish.splits_body(old)
+    assert new == "\n".join(["**NCAA baseball**", *publish.SPLITS_NOTE.values(), "the rest"])
+    assert publish.splits_body(new) == new
+    with pytest.raises(SystemExit, match="has changed"):
+        publish.splits_body("rewritten by hand")

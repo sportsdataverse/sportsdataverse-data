@@ -1,11 +1,11 @@
-# Builds the college basketball adjusted rates, head coach and assistant coach releases, and the corrected NHL impact
-# settings file, and publishes them once, by hand only. Code, checks and release notes: data-raw/college_tables/.
+# Builds the college basketball adjusted rates, head coach and assistant coach releases, the college baseball pitching
+# lines and the corrected NHL impact settings file, and publishes them once, by hand only. Code, checks and release notes: data-raw/college_tables/.
 #
 # Two runs, so that what was looked at is what goes out:
 #   1. leave `publish_run` empty: the set is built, checked and kept with the run for 14 days. Nothing is uploaded.
 #   2. run again with that run's id as `publish_run` to upload its files. A release that is already public is refused.
 #      A run that stopped halfway leaves a draft: run it again.
-# The adjusted rates are 96 files, about 400 of the job token's 1,000 API requests an hour. The other sets are 2 to 12.
+# The adjusted rates are 96 files, about 400 of the job token's 1,000 API requests an hour. The pitching lines are 30, the other sets 2 to 12.
 name: College tables
 run-name: ${{ inputs.publish_run && 'publish' || 'build' }} ${{ inputs.set || 'pull request' }}
 
@@ -15,7 +15,7 @@ on:
       set:
         description: "What to build or publish"
         type: choice
-        options: [adjusted_breakdowns, head_coaches, assistant_coaches, nhl_constants, nba_coaches_note]
+        options: [adjusted_breakdowns, head_coaches, assistant_coaches, nhl_constants, nba_coaches_note, baseball_pitching, baseball_splits_note]
       publish_run:
         description: "Id of the build run whose files to publish (empty: build only)"
         default: ''
@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: ${{ fromJSON(inputs.set && format('["{0}"]', inputs.set) || '["adjusted_breakdowns","head_coaches","assistant_coaches"]') }}
+        set: ${{ fromJSON(inputs.set && format('["{0}"]', inputs.set) || '["adjusted_breakdowns","head_coaches","assistant_coaches","baseball_pitching"]') }}
     name: build ${{ matrix.set }}
     steps:
       - uses: actions/checkout@v5
@@ -55,7 +55,7 @@ jobs:
         with:
           name: ${{ matrix.set }}
           path: built
-          if-no-files-found: ${{ matrix.set == 'nba_coaches_note' && 'ignore' || 'error' }}
+          if-no-files-found: ${{ endsWith(matrix.set, '_note') && 'ignore' || 'error' }}
           retention-days: 14
 
   publish:
@@ -81,7 +81,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v8.1.0
-      - if: inputs.set != 'nba_coaches_note'
+      - if: ${{ !endsWith(inputs.set, '_note') }}
         uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.set }}

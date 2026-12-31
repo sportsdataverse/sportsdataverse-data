@@ -1,22 +1,33 @@
-# College basketball tables, and two corrections
+# College tables, and three corrections
 
-Builds, checks and publishes six releases, once, by hand (`.github/workflows/college-tables.yml`):
+Builds, checks and publishes seven releases, once, by hand (`.github/workflows/college-tables.yml`):
 
 | Release | What it is | Built from |
 |---|---|---|
 | `mbb_adjusted_breakdowns`, `wbb_adjusted_breakdowns` | opponent-adjusted shooting, rebounding and three-point share by team and season | the published ESPN schedules and team boxes, by `sportsdataverse.mbb.mbb_adjusted_breakdowns` at the commit in `requirements.txt` |
 | `mbb_head_coaches`, `wbb_head_coaches` | head coaches by season | `head_coaches.csv.gz` |
 | `mbb_assistant_coaches`, `wbb_assistant_coaches` | assistant coaches by season | `assistant_coaches.csv.gz` |
+| `ncaa_baseball_player_pitching_from_pbp` | college baseball pitching lines added up from the plays, 2013 and 2015 to 2023 | the published `ncaa_baseball_pbp` and `ncaa_baseball_player_stats`, by `baseball_pitching.py` |
 
-The same script makes two corrections to releases that already exist:
+The same script makes three corrections to releases that already exist:
 
 - `nhl_player_impact_constants.json` on `nhl_xg_models`. The public file stopped the ratings' penalty at 5,000; at five on five the best value is 40,000. Only this file and the manifest that holds its hash are replaced.
 - a credit on `nba_stats_coaches`: its 1999-2000 file comes from Wikipedia. The file itself is built in `hoopR-nba-stats-data`.
+- the seasons and file counts in the description of `ncaa_baseball_situational_stats`, which has 2012 to 2026.
 
 ## Running it
 
 1. Run the workflow with `publish_run` empty. It builds and checks one set and keeps the files for 14 days. Nothing is uploaded.
 2. Look at the files, then run it again with that run's id as `publish_run`. It checks the files again, uploads them to a draft, compares every file with the hash GitHub reports, and only then makes the release public. A run that stopped halfway can be run again. A release that is already public is refused.
+
+## The pitching lines
+
+The NCAA's box pages for 2013 and 2015 to 2023 list the pitchers in order of appearance and nothing else. `baseball_pitching.py` starts with the first man, moves to the next at each pitching change in the play text, and charges every play to the man on the mound. A build stops unless
+
+- in 2014 and 2024 to 2026, which have official lines, outs, hits, walks and strikeouts are all exact on 98.9% of compared lines or more, and at least 99.5% of the official lines have one to compare. The name rules were tuned on these seasons;
+- hits allowed equal the NCAA's own situational splits on 99.9% of compared lines or more in every published season, and at least 90% of lines have a split to compare. The splits were not used to write the rules. They come from the same plays, so they check who was pitching, not whether a play is missing.
+
+Runs are left out: charging one to the right pitcher needs the runners he inherited.
 
 ## The two coach files
 

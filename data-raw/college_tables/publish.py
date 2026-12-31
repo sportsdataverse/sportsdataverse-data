@@ -1,4 +1,4 @@
-"""Build, check and publish six college basketball tables, and correct one NHL settings file.
+"""Build, check and publish college basketball and baseball tables, and correct one NHL settings file.
 
     python publish.py build <set> --out DIR             # build and check; uploads nothing
     python publish.py publish <set> --built DIR         # check the built files again, then upload them
@@ -8,8 +8,10 @@ The sets:
 adjusted_breakdowns  opponent-adjusted team rates, one file per season, from the published schedules and team boxes
 head_coaches         head coaches by season, from head_coaches.csv.gz
 assistant_coaches    assistant coaches by season, from assistant_coaches.csv.gz (Wikipedia, CC BY-SA 4.0)
+baseball_pitching    college baseball pitching lines added up from the plays, for the seasons without official ones
 nhl_constants        nhl_player_impact_constants.json on nhl_xg_models, from sportsdataverse-py
 nba_coaches_note     no file: adds the credit for the corrected 1999-2000 NBA coaches to that release's description
+baseball_splits_note no file: corrects the seasons and file counts in ncaa_baseball_situational_stats' description
 
 A release that is already public is refused. A new one stays a draft until it holds every file. The NHL file is replaced
 only while the public one is still the one this was written against. After an upload every file is compared with the hash
@@ -20,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import gzip
 import hashlib
 import json
 import tempfile
@@ -28,6 +31,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+import baseball_pitching
 import polars as pl
 import pyreadr
 from sportsdataverse._rds import write_rds
@@ -46,6 +50,16 @@ LAST = 2026
 BREAKDOWN_SEASONS = {"mbb": range(2005, LAST + 1), "wbb": range(2017, LAST + 1)}
 COACH_SEASONS = {"mbb": range(2010, LAST + 1), "wbb": range(2011, LAST + 1)}
 ASSISTANT_SEASONS = {"mbb": range(2013, LAST + 1), "wbb": range(2024, LAST + 1)}
+
+PITCHING_TAG = "ncaa_baseball_player_pitching_from_pbp"
+SPLITS_TAG = "ncaa_baseball_situational_stats"
+#: The splits release's description when it had three seasons, and what it holds now.
+SPLITS_NOTE = {
+    "**3 seasons** (2024–2026) · **9 assets** · 56.0 MB · last asset written **2026-08-27**": (
+        "**15 seasons** (2012–2026) · **45 assets** · 262.9 MB · last asset written **2026-12-05**"
+    ),
+    **{f"| `{kind}` | 3 |": f"| `{kind}` | 15 |" for kind in ("csv.gz", "parquet", "rds")},
+}
 
 NHL_TAG = "nhl_xg_models"
 NHL_FILE = "nhl_player_impact_constants.json"
@@ -151,11 +165,40 @@ def check_assistants(table: pl.DataFrame, league: str) -> None:
     )
 
 
-def write(table: pl.DataFrame, stem: Path, kind: str, extra: dict[str, str] | None = None) -> None:
-    """The table as csv, parquet and rds; ``season`` is an R integer in all three."""
+def check_pitching(table: pl.DataFrame, season: int) -> None:
+    """Raise unless a season's pitching lines hang together."""
+    counts = baseball_pitching.COUNTS
+    first = table.group_by("contest_id", "team").agg(pl.col("app_order").min())
+    fail(
+        f"{PITCHING_TAG} {season}",
+        {
+            "another season's rows": table["season"].unique().to_list() != [season],
+            "a pitcher listed twice in a game": table.select("contest_id", "player_id").is_duplicated().any(),
+            "a missing pitcher or count": table.select("contest_id", "team", "player_id", "name", "ip", *counts)
+            .null_count()
+            .sum_horizontal()[0]
+            > 0,
+            "a negative count": table.select(pl.min_horizontal(pl.col(*counts).min()))[0, 0] < 0,
+            "more home runs than hits": (table["hr_a"] > table["h"]).any(),
+            "innings that are not the outs": (
+                table["ip"]
+                != pl.select(
+                    (table["outs"] // 3).cast(pl.String) + "." + (table["outs"] % 3).cast(pl.String)
+                ).to_series()
+            ).any(),
+            "fewer than 15,000 lines": table.height < 15_000,
+            "more than 0.5% of team-games without a starter": first.filter(pl.col("app_order") > 1).height
+            > 0.005 * first.height,
+        },
+    )
+
+
+def write(table: pl.DataFrame, stem: Path, kind: str, extra: dict[str, str] | None = None, csv: str = "csv") -> None:
+    """The table as csv (or csv.gz), parquet and rds; ``season`` is an R integer in all three."""
     table = table.with_columns(pl.col("season").cast(pl.Int32))
     about = {"sportsdataverse_type": kind, **(extra or {})}
-    table.write_csv(f"{stem}.csv")
+    text = table.write_csv().encode()
+    Path(f"{stem}.{csv}").write_bytes(gzip.compress(text, mtime=0) if csv == "csv.gz" else text)
     table.write_parquet(f"{stem}.parquet", metadata=about)
     write_rds(table, f"{stem}.rds", attributes=about)
 
@@ -188,18 +231,46 @@ def build_coaches(kind: str, check: Callable[[pl.DataFrame, str], None], extra: 
     return build
 
 
+def build_pitching(out: Path) -> None:
+    """Every season's lines, after measuring the method on the seasons with official lines and against the NCAA's splits."""
+    folder = out / PITCHING_TAG
+    folder.mkdir(parents=True)
+    for season in sorted((*baseball_pitching.SEASONS, *baseball_pitching.OFFICIAL)):
+        table = baseball_pitching.build(season)
+        hits = baseball_pitching.against_splits(table, baseball_pitching.read(SPLITS_TAG, season))
+        low = {
+            "hits that differ from the NCAA's splits": hits["h"]
+            < (99.9 if season in baseball_pitching.SEASONS else 99.5)
+            or hits["found"] < 90
+        }
+        print(season, table.height, "splits", {k: round(v, 2) for k, v in hits.items()}, end=" ")
+        if season in baseball_pitching.OFFICIAL:
+            stats = baseball_pitching.read("ncaa_baseball_player_stats", season)
+            lines = baseball_pitching.against_official(table, stats)
+            low["lines that differ from the official ones"] = lines["four"] < 98.9 or lines["found"] < 99.5
+            print("official", {k: round(v, 2) for k, v in lines.items()}, end="")
+        print(flush=True)
+        fail(f"{PITCHING_TAG} {season}", low)
+        if season in baseball_pitching.SEASONS:
+            check_pitching(table, season)
+            kind = "NCAA baseball: pitching lines added up from the plays (not official statistics)"
+            write(table, folder / f"{PITCHING_TAG}_{season}", kind, csv="csv.gz")
+
+
 WIKIPEDIA = {"source": "Wikipedia, https://en.wikipedia.org/", "license": "CC BY-SA 4.0"}
 MIXED = {"source": "stats.ncaa.org, ESPN and Wikipedia, https://en.wikipedia.org/", "license": "CC BY-SA 4.0"}
 TABLES: dict[str, Callable[[Path], None]] = {
     "adjusted_breakdowns": build_breakdowns,
     "head_coaches": build_coaches("head_coaches", check_head_coaches, MIXED),
     "assistant_coaches": build_coaches("assistant_coaches", check_assistants, WIKIPEDIA),
+    "baseball_pitching": build_pitching,
 }
 
 
 def same_rows(table: pl.DataFrame, path: Path) -> None:
     """Raise unless the csv and the rds beside a parquet file hold the same values."""
-    csv = pl.read_csv(path.with_suffix(".csv"), schema=table.schema)
+    text = next(p for p in (path.with_suffix(".csv"), path.with_suffix(".csv.gz")) if p.exists())
+    csv = pl.read_csv(text, schema=table.schema)
     r = pl.from_pandas(next(iter(pyreadr.read_r(str(path.with_suffix(".rds"))).values())))
     for name, other in (("csv", csv), ("rds", r)):
         if other.columns != table.columns or not other.cast(dict(table.schema)).equals(table):
@@ -214,11 +285,13 @@ def recheck(kind: str, league: str, folder: Path) -> list[Path]:
             check_breakdowns(table, league, int(path.stem[-4:]))
         elif kind == "head_coaches":
             check_head_coaches(table, league)
+        elif kind == "baseball_pitching":
+            check_pitching(table, int(path.stem[-4:]))
         else:
             check_assistants(table, league)
         same_rows(table, path)
-    files = sorted(p for p in folder.iterdir() if p.suffix in (".csv", ".parquet", ".rds"))
-    seasons = len(BREAKDOWN_SEASONS[league]) if kind == "adjusted_breakdowns" else 1
+    files = sorted(p for p in folder.iterdir() if p.suffix in (".csv", ".gz", ".parquet", ".rds"))
+    seasons = {"adjusted_breakdowns": len(BREAKDOWN_SEASONS.get(league, ())), "baseball_pitching": 10}.get(kind, 1)
     if len(files) != 3 * seasons:
         raise SystemExit(f"{folder.name}: {len(files)} files, expected {3 * seasons}")
     return files
@@ -249,7 +322,8 @@ def compare(tag: str, held: dict[str, str], files: dict[str, str]) -> None:
 def publish_tables(kind: str, built: Path) -> None:
     """Fill a draft of each release and make it public once it holds every file. A stopped run goes on where it was."""
     releases = f"repos/{DEFAULT_REPO}/releases"
-    ready = {f"{league}_{kind}": recheck(kind, league, built / f"{league}_{kind}") for league in LEAGUES}
+    folders = {PITCHING_TAG: ""} if kind == "baseball_pitching" else {f"{league}_{kind}": league for league in LEAGUES}
+    ready = {tag: recheck(kind, league, built / tag) for tag, league in folders.items()}
     # one league may be out already when the run before this one stopped at the other
     public = [tag for tag in ready if is_public(tag)]
     if len(public) == len(ready):
@@ -395,16 +469,46 @@ def note_nba_coaches() -> None:
     print("nba_stats_coaches: credited")
 
 
+def splits_body(body: str) -> str:
+    """The splits release's description with the seasons and counts it has now; raise when it is neither old nor new."""
+    for old, new in SPLITS_NOTE.items():
+        if body.count(old) + body.count(new) != 1:
+            raise SystemExit(f"{SPLITS_TAG}: the description has changed, so nothing was edited: {old}")
+        body = body.replace(old, new)
+    return body
+
+
+def note_splits() -> None:
+    """Correct the seasons in the description of the NCAA's situational splits, once."""
+    release = json.loads(_invoke_gh(["api", f"repos/{DEFAULT_REPO}/releases/tags/{SPLITS_TAG}"]))
+    files = [a["name"] for a in release["assets"] if a["name"].startswith(SPLITS_TAG)]
+    if len(files) != 45:
+        raise SystemExit(f"{SPLITS_TAG}: {len(files)} files, expected 45")
+    body = splits_body(release["body"])
+    if body == release["body"]:
+        print(f"{SPLITS_TAG}: already corrected")
+        return
+    with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8", newline="") as f:
+        f.write(body)
+        f.flush()
+        path = f"repos/{DEFAULT_REPO}/releases/{release['id']}"
+        _invoke_gh(["api", "-X", "PATCH", path, "-F", f"body=@{f.name}", "-f", "make_latest=false", "--silent"])
+    print(f"{SPLITS_TAG}: corrected")
+
+
+NOTES = {"nba_coaches_note": note_nba_coaches, "baseball_splits_note": note_splits}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=("build", "publish"))
-    ap.add_argument("set", choices=(*TABLES, "nhl_constants", "nba_coaches_note"))
+    ap.add_argument("set", choices=(*TABLES, "nhl_constants", *NOTES))
     ap.add_argument("--out", type=Path)
     ap.add_argument("--built", type=Path)
     a = ap.parse_args()
-    if a.set == "nba_coaches_note":
+    if a.set in NOTES:
         if a.step == "publish":
-            note_nba_coaches()
+            NOTES[a.set]()
     elif a.step == "build":
         a.out.mkdir(parents=True, exist_ok=True)
         (build_nhl if a.set == "nhl_constants" else TABLES[a.set])(a.out)
