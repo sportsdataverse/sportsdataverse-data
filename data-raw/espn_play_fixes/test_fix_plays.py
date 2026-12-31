@@ -12,7 +12,7 @@ import polars as pl
 
 import fix_plays as fixes
 import review
-from games import GAMES, TABLES
+from games import GAMES, LEAGUES, PLANS, TABLES, seasons
 
 CAPTURE = json.loads(Path(__file__).with_name("team_boxes.json").read_text())
 
@@ -116,6 +116,76 @@ class Captures(unittest.TestCase):
             self.assertEqual(
                 [json.loads(line)["state"] for line in lines.getvalue().splitlines()], ["stale", "insufficient"]
             )
+            upload.assert_not_called()
+
+
+class FreeThrows(unittest.TestCase):
+    """The second plan: technical free throws in the games the first plan leaves alone."""
+
+    def setUp(self):
+        review.use("free_throws")
+        self.addCleanup(review.use, "games")
+
+    def test_each_plan_names_its_own_seasons_and_games(self):
+        self.assertEqual(seasons("games"), sorted(GAMES))
+        rows = json.loads(review.COUNTS.read_text())
+        self.assertEqual({(k.split("/")[0], int(k.split("/")[1])) for k in rows}, set(seasons("free_throws")))
+        self.assertEqual(
+            [s for a in LEAGUES for s in seasons("free_throws", a)],
+            sorted(seasons("free_throws"), key=lambda s: list(LEAGUES).index(s[0])),
+        )
+        first = {(league, season, g) for (league, season), games in GAMES.items() for g in games}
+        second = {(*k.split("/")[:2], int(g)) for k, games in rows.items() for g in games}
+        self.assertFalse(first & {(league, int(season), g) for league, season, g in second})
+
+    def test_counts_and_targets_match(self):
+        counts = json.loads(review.COUNTS.read_text())
+        for league, season in seasons("free_throws"):
+            cells = review.plan(league, season)
+            self.assertFalse(cells.select("table", "game_id", "row", "column").is_duplicated().any())
+            for (table,), part in cells.group_by("table"):
+                self.assertEqual(set(counts.pop(f"{league}/{season}/{table}")), set(map(str, part["game_id"])))
+                for key in TABLES[table][2]:
+                    identity = part.filter(pl.col("column") == key, pl.col("before") == pl.col("after"))
+                    self.assertEqual(identity.height, part.select("game_id", "row").unique().height)
+        self.assertFalse(counts)
+
+    def test_only_second_chance_values_change_and_boxes_follow_the_plays(self):
+        cells = pl.concat([review.plan(league) for league in LEAGUES]).filter(pl.col("before") != pl.col("after"))
+        plays = cells.filter(pl.col("table") == "pbp")
+        flag, points = (plays.filter(pl.col("column") == c) for c in ("is_second_chance_play", "sc_play_pts"))
+        self.assertEqual(flag.height + points.height, plays.height)
+        self.assertEqual(set(flag.select("before", "after").rows()), {("true", "false")})
+        self.assertEqual(set(points.select("before", "after").rows()), {("1", "0")})
+        boxes = cells.filter(pl.col("table") != "pbp")
+        self.assertTrue(boxes["column"].str.contains("^(opp_)?sc_").all())
+        game = ["league", "season", "game_id"]
+        fall = pl.col("before").str.json_decode(pl.Float64) - pl.col("after").str.json_decode(pl.Float64)
+        made = points.group_by(game).agg(plays=pl.len())
+        team = (
+            boxes.filter(pl.col("table") == "team_box", pl.col("column") == "sc_ft_pts")
+            .group_by(game)
+            .agg(fall=fall.sum())
+        )
+        both = made.join(team, on=game)
+        self.assertEqual(both.height, team.height)
+        self.assertTrue((both["plays"] == both["fall"]).all())
+
+    def test_released_nba_box(self):
+        released, cells = team_box("nba")
+        self.assertTrue(oracle(released, cells, "before").equals(released))
+        new = fixes.corrected(released, cells, "nba")
+        self.assertTrue(new.equals(oracle(released, cells, "after")))
+        self.assertFalse(new.equals(released))
+        fixes.check(released, new, cells, "nba")
+        self.assertIs(fixes.corrected(new, cells, "nba"), new)
+
+    def test_a_build_of_the_other_plan_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(fixes, "upload") as upload:
+            data = dict(league="nba", season=2005, plan=PLANS["games"][2], files={})
+            (Path(tmp) / fixes.SOURCES).write_text(json.dumps(data))
+            with self.assertRaises(SystemExit):
+                fixes.publish("nba", 2005, Path(tmp))
             upload.assert_not_called()
 
 

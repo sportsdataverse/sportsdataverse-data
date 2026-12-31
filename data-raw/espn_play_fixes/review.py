@@ -9,19 +9,25 @@ from pathlib import Path
 
 import polars as pl
 
-from games import TABLES
+from games import PLANS, TABLES
 
-CELLS = Path(__file__).with_name("cells.parquet")
-# The two independent builds described in README.md. Never accept a partial plan.
-PLAN_SHA256 = "a971b6c3338292088deb05efdf38303f5a910b23bffc103e5b0162f30c77ee7d"
-COUNTS = Path(__file__).with_name("rows.json")
 READY = ("before", "after")
+
+
+def use(name: str) -> None:
+    """Choose the plan. Its values are the two builds described in README.md: never accept a partial plan."""
+    global CELLS, COUNTS, PLAN_SHA256
+    cells, counts, PLAN_SHA256 = PLANS[name]
+    CELLS, COUNTS = (Path(__file__).with_name(f) for f in (cells, counts))
+
+
+use("games")
 
 
 def plan(league: str, season: int | None = None) -> pl.DataFrame:
     raw = CELLS.read_bytes()
     if hashlib.sha256(raw).hexdigest() != PLAN_SHA256:
-        sys.exit("unrecognized cells.parquet: verify both captured builds")
+        sys.exit(f"unrecognized {CELLS.name}: verify both captured builds")
     cells = pl.read_parquet(raw).filter(pl.col("league") == league)
     if season is not None:
         cells = cells.filter(pl.col("season") == season)

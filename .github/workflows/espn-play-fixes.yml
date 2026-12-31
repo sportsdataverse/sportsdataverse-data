@@ -1,4 +1,5 @@
-# Corrects 27 games in the released ESPN basketball plays, shots, team boxes and player boxes of nine past seasons.
+# Corrects past games in the released ESPN basketball plays, shots, team boxes and player boxes: the 27 games of the
+# `games` plan (nine seasons), or the technical free throws of the `free_throws` plan (75 seasons, one league a day).
 # Code and checks: data-raw/espn_play_fixes/. By hand only, and a dry run unless `dry_run` is unticked. A table that is
 # corrected already is left alone.
 name: ESPN play fixes
@@ -10,6 +11,16 @@ on:
         description: "Build and check only, upload nothing"
         type: boolean
         default: true
+      plan:
+        description: "Which corrections"
+        type: choice
+        options: [games, free_throws]
+        default: games
+      league:
+        description: "One league, or all of the plan's"
+        type: choice
+        options: [all, nba, wnba, mbb, wbb]
+        default: all
 
 permissions:
   contents: read
@@ -23,14 +34,17 @@ jobs:
     timeout-minutes: 5
     outputs:
       runs: ${{ steps.plan.outputs.runs }}
+      leagues: ${{ steps.plan.outputs.leagues }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - id: plan
         working-directory: data-raw/espn_play_fixes
-        run: |
-          python3 -c 'import json, games; print("runs=" + json.dumps([{"league": a, "season": b} for a, b in games.GAMES]))' >> "$GITHUB_OUTPUT"
+        env:
+          PLAN: ${{ inputs.plan }}
+          LEAGUE: ${{ inputs.league }}
+        run: python3 games.py "$PLAN" "$LEAGUE" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
@@ -51,9 +65,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LEAGUE: ${{ matrix.run.league }}
           SEASON: ${{ matrix.run.season }}
+          PLAN: ${{ inputs.plan }}
         run: |
           uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
-            python data-raw/espn_play_fixes/fix_plays.py "$LEAGUE" "$SEASON" --build corrected
+            python data-raw/espn_play_fixes/fix_plays.py "$LEAGUE" "$SEASON" --plan "$PLAN" --build corrected
       # Replacing a release file deletes it first. If an upload breaks off there, re-run the failed publish job: it
       # takes the files from this copy, which also holds the parquet files that were replaced.
       - if: inputs.dry_run == false
@@ -65,7 +80,7 @@ jobs:
           retention-days: 90
           overwrite: true
 
-  # starts only when all nine seasons were built and checked
+  # starts only when every season was built and checked
   publish:
     needs: [plan, build]
     if: inputs.dry_run == false
@@ -101,11 +116,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LEAGUE: ${{ matrix.run.league }}
           SEASON: ${{ matrix.run.season }}
+          PLAN: ${{ inputs.plan }}
         run: |
           retry=()
           if (( GITHUB_RUN_ATTEMPT > 1 )); then retry+=(--resume); fi
           uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
-            python data-raw/espn_play_fixes/fix_plays.py "$LEAGUE" "$SEASON" --publish corrected "${retry[@]}"
+            python data-raw/espn_play_fixes/fix_plays.py "$LEAGUE" "$SEASON" --plan "$PLAN" --publish corrected "${retry[@]}"
 
       - name: Save the exact file attempted before an interrupted replacement
         if: failure() && hashFiles('corrected/pending-upload.json') != ''
@@ -117,7 +133,7 @@ jobs:
           overwrite: true
 
   stamp:
-    needs: publish
+    needs: [plan, publish]
     # also when one season failed to publish, because the others changed the releases
     if: ${{ !cancelled() && needs.publish.result != 'skipped' }}
     runs-on: ubuntu-latest
@@ -126,7 +142,7 @@ jobs:
       contents: write
     strategy:
       matrix:
-        league: [mbb, wbb, wnba]
+        league: ${{ fromJSON(needs.plan.outputs.leagues) }}
     steps:
       - uses: actions/checkout@v5
         with:
