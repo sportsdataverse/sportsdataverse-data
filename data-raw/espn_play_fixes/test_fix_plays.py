@@ -162,15 +162,20 @@ class FreeThrows(unittest.TestCase):
         self.assertTrue(boxes["column"].str.contains("^(opp_)?sc_").all())
         game = ["league", "season", "game_id"]
         fall = pl.col("before").str.json_decode(pl.Float64) - pl.col("after").str.json_decode(pl.Float64)
-        made = points.group_by(game).agg(plays=pl.len())
-        team = (
-            boxes.filter(pl.col("table") == "team_box", pl.col("column") == "sc_ft_pts")
-            .group_by(game)
-            .agg(fall=fall.sum())
-        )
-        both = made.join(team, on=game)
-        self.assertEqual(both.height, team.height)
-        self.assertTrue((both["plays"] == both["fall"]).all())
+        # every free throw is an attempt, and a made one is a point as well
+        for column, taken in (("sc_fta", flag), ("sc_ft_pts", points)):
+            with self.subTest(column):
+                team = (
+                    boxes.filter(pl.col("table") == "team_box", pl.col("column") == column)
+                    .group_by(game)
+                    .agg(fall=fall.sum())
+                )
+                both = taken.group_by(game).agg(plays=pl.len()).join(team, on=game, how="full", coalesce=True)
+                self.assertEqual(
+                    both.filter(pl.col("fall").is_null()).select("league", "season").unique().rows(), [("wnba", 2002)]
+                )
+                both = both.drop_nulls("fall")
+                self.assertTrue((both["plays"] == both["fall"]).all())
 
     def test_released_nba_box(self):
         released, cells = team_box("nba")

@@ -1,5 +1,5 @@
 # Corrects past games in the released ESPN basketball plays, shots, team boxes and player boxes: the 27 games of the
-# `games` plan (nine seasons), or the free throws at a technical foul's clock of the `free_throws` plan (75 seasons,
+# `games` plan (nine seasons), or the free throws at a technical foul's clock of the `free_throws` plan (77 seasons,
 # one league a day). Code and checks: data-raw/espn_play_fixes/. By hand only, and a dry run unless `dry_run` is
 # unticked. A table that is corrected already is left alone.
 name: ESPN play fixes

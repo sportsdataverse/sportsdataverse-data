@@ -32,7 +32,7 @@ PLANS = {
     "free_throws": (
         "free_throws.parquet",
         "free_throw_rows.json",
-        "393e4b321a1d6baa59635c56474737296909d7541639f98a1b41fdcd64554331",
+        "9c3366a7efff6eb322d5e9179376cccfac52e48fe09f741ce0047370dc1f7b58",
     ),
 }
 
@@ -71,7 +71,7 @@ def loader_of(league: str, table: str) -> str:
 
 if __name__ == "__main__":  # the workflow's plan step: PLAN LEAGUE
     if sys.argv[1:] == ["free_throws", "all"]:
-        sys.exit("free_throws takes one league a run: all 75 seasons would pass the 1,000 GitHub requests of one hour")
+        sys.exit("free_throws takes one league a run: all 77 seasons would pass the 1,000 GitHub requests of one hour")
     found = seasons(*sys.argv[1:])
     if not found:
         sys.exit("this plan has no season of that league")

@@ -1,7 +1,7 @@
 """Correct past games in the released ESPN basketball plays, shots, team boxes and player boxes.
 
 sportsdataverse-py reads these games correctly since #2081. There are two plans: `games` (27 games, the default) and
-`free_throws` (the other games whose made technical free throws counted as second-chance points). A plan's parquet file
+`free_throws` (the other games whose technical free throws, made or missed, counted as second-chance plays). A plan's parquet file
 lists every value that changes: where it is, what the release holds and what that code gives. This script writes those
 values into the released files and changes nothing else. It stops when a file holds neither the old values nor the new
 ones.

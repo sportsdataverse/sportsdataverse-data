@@ -32,25 +32,25 @@ after, as JSON. Both sides are builds of the same saved ESPN pages, by sportsdat
 
 ## The other technical free throws
 
-The `free_throws` plan corrects the second fault everywhere else: 627 made free throws in 465 games of 75 seasons (NBA
-and WNBA from 2002, college from 2008). A team that has just scored keeps the ball only through the other side's
-technical, so its free throws there aren't second-chance points. Its values are in `free_throws.parquet`, its row
-counts in `free_throw_rows.json`.
+The `free_throws` plan corrects the second fault everywhere else: 786 free throws, 627 made and 159 missed, in 549 games
+of 77 seasons (NBA and WNBA from 2002, college from 2008). A team that has just scored keeps the ball only through the
+other side's technical, so its free throws there aren't second-chance plays. Its values are in `free_throws.parquet`, its
+row counts in `free_throw_rows.json`.
 
-The 261 NBA and WNBA plays are typed as technical free throws. ESPN types every college free throw alike, so there the
+The 335 NBA and WNBA plays are typed as technical free throws. ESPN types every college free throw alike, so there the
 package takes each one at a technical foul's clock (`_after_basket` in `nba_second_chance.py`). A personal foul's free throw
-at that clock goes with it: about 8 of the 366 college plays look like the scorer's own and-one, such as Tyaunna
+at that clock goes with it: about 15 of the 451 college plays look like the scorer's own and-one, such as Tyaunna
 Marshall's in women's game 323640059. They stay in, so these files hold what a new build would.
 
-- **plays:** `is_second_chance_play` turns false and `sc_play_pts` turns 0 on those free throws. Nothing else changes.
-- **boxes:** the second-chance points and free throws (`sc_*`, `opp_sc_*`) follow, by the same rule.
+- **plays:** `is_second_chance_play` turns false on those free throws, and `sc_play_pts` turns 0 on the made ones. Nothing
+  else changes.
+- **boxes:** the second-chance attempts, points and percentages (`sc_*`, `opp_sc_*`) follow, by the same rule.
 
 The value before is the released one. Built again with sportsdataverse-py 83f1bcbc, the second-chance columns of these boxes
 came out as released, value for value; the value after is the same build with the rule of d105cc57.
 
-Four things are left out:
+Three things are left out:
 
-- **Missed technical free throws.** They are still among these boxes' second-chance attempts (`sc_fta`, `sc_ft_pct`).
 - **WNBA 2002 team boxes.** The release starts in 2003, so games 220807005 and 220713016 get only plays and player boxes.
 - **Seasons in progress.** Women's college 2027 is right already. The NBA's daily job runs older code, so it would undo a
   correction of 2027.
