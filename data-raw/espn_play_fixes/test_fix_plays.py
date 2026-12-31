@@ -2,6 +2,7 @@
 
 import io
 import json
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -184,9 +185,37 @@ class FreeThrows(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(fixes, "upload") as upload:
             data = dict(league="nba", season=2005, plan=PLANS["games"][2], files={})
             (Path(tmp) / fixes.SOURCES).write_text(json.dumps(data))
-            with self.assertRaises(SystemExit):
+            with self.assertRaisesRegex(SystemExit, "season or patch differs"):
                 fixes.publish("nba", 2005, Path(tmp))
             upload.assert_not_called()
+
+    def test_only_the_releases_a_plan_changes_are_stamped(self):
+        boxes = {"pbp", "team_boxscores", "player_boxscores"}
+        want = {
+            ("free_throws", "nba"): boxes,
+            ("free_throws", "wnba"): boxes,
+            ("free_throws", "mbb"): boxes,
+            ("free_throws", "wbb"): boxes,
+            ("games", "mbb"): boxes | {"shots"},
+            ("games", "wbb"): boxes | {"shots"},
+        }
+        for (name, league), tables in want.items():
+            argv = ["fix_plays.py", league, "--plan", name, "--stamp"]
+            with (
+                self.subTest(plan=name, league=league),
+                patch.object(sys, "argv", argv),
+                patch("sportsdataverse.release.upload_release_sidecars") as stamped,
+            ):
+                fixes.main()
+                tags = [call.args[0] for call in stamped.call_args_list]
+                self.assertEqual(sorted(tags), sorted(f"{LEAGUES[league][0]}_{t}" for t in tables))
+
+    def test_the_workflow_names_the_plan_in_every_step(self):
+        text = (Path(__file__).parents[2] / ".github/workflows/espn-play-fixes.yml").read_text()
+        calls = [line for line in text.splitlines() if "fix_plays.py" in line]
+        self.assertEqual(len(calls), 3)
+        self.assertTrue(all('--plan "$PLAN"' in line for line in calls))
+        self.assertEqual(text.count("PLAN: ${{ inputs.plan }}"), 4)
 
 
 class Publication(unittest.TestCase):

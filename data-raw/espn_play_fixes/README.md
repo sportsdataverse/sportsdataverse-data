@@ -32,10 +32,15 @@ after, as JSON. Both sides are builds of the same saved ESPN pages, by sportsdat
 
 ## The other technical free throws
 
-The `free_throws` plan corrects the second fault everywhere else: 627 made free throws of a technical foul in 465
-games of 75 seasons (NBA and WNBA from 2002, college from 2008). A team that has just scored keeps the ball only through the
-other side's technical, so its free throws there aren't second-chance points. Its values are in `free_throws.parquet`,
-its row counts in `free_throw_rows.json`.
+The `free_throws` plan corrects the second fault everywhere else: 627 made free throws in 465 games of 75 seasons (NBA
+and WNBA from 2002, college from 2008). A team that has just scored keeps the ball only through the other side's
+technical, so its free throws there aren't second-chance points. Its values are in `free_throws.parquet`, its row
+counts in `free_throw_rows.json`.
+
+The 261 NBA and WNBA plays are typed as technical free throws. ESPN types every college free throw alike, so there the
+package takes each one at a technical foul's clock (`_after_basket` in `nba_second_chance.py`). A personal foul's free throw
+at that clock goes with it: about 8 of the 366 college plays look like the scorer's own and-one, such as Tyaunna
+Marshall's in women's game 323640059. They stay in, so these files hold what a new build would.
 
 - **plays:** `is_second_chance_play` turns false and `sc_play_pts` turns 0 on those free throws. Nothing else changes.
 - **boxes:** the second-chance points and free throws (`sc_*`, `opp_sc_*`) follow, by the same rule.
@@ -43,14 +48,15 @@ its row counts in `free_throw_rows.json`.
 The value before is the released one. Built again with sportsdataverse-py 83f1bcbc, the second-chance columns of these boxes
 came out as released, value for value; the value after is the same build with the rule of d105cc57.
 
-Three things are left out:
+Four things are left out:
 
 - **Missed technical free throws.** They are still among these boxes' second-chance attempts (`sc_fta`, `sc_ft_pct`).
+- **WNBA 2002 team boxes.** The release starts in 2003, so games 220807005 and 220713016 get only plays and player boxes.
 - **Seasons in progress.** Women's college 2027 is right already. The NBA's daily job runs older code, so it would undo a
   correction of 2027.
 - **Three-pointers worth 2.** 24 plays of four NBA games (2002, 2022, 2023) hold 2 in `sc_play_pts`. That is another fault.
 
-Publish one league a day: the NBA plays alone are about 13 GB.
+Publish one league a day: the NBA plays alone are about 13 GB, and the workflow refuses `all` for this plan.
 
 ## Check the release before scheduling work
 
@@ -85,7 +91,7 @@ Older possessions and second-chance counts can differ even when the teams and pl
 wait for a compatible upstream release (83f1bcbc or later), then repeat the audit. Never substitute the current
 values into the before column or infer points for a truncated game. Each table must match one complete side.
 If the source actually changed, review both builds, the plan checksum in `games.py`, and the affected game
-counts in `rows.json` together. The counts come from the corresponding SHA-verified release parquets.
+counts in the plan's row file (`rows.json` or `free_throw_rows.json`) together. The counts come from the corresponding SHA-verified release parquets.
 Shots can have repeated free throws at the same clock, so their row positions and identity cells matter.
 
 ## Operator checks
@@ -105,4 +111,5 @@ Files already at their checked result are skipped on retry.
 
 Run `python -m unittest test_fix_plays` for offline checks. `team_boxes.json` contains column projections,
 types and source SHA-256s for the released MBB 2013, WBB 2009 and WNBA 2003 team boxes, plus release digests
-for the WNBA retry tests, and the released NBA 2005 boxes for `free_throws`. The tests use the two builds in `cells.parquet` and never contact GitHub.
+for the WNBA retry tests, and the released NBA 2005 boxes for `free_throws`. The tests use the values in `cells.parquet`
+and `free_throws.parquet`, and never contact GitHub.

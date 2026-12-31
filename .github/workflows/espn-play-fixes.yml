@@ -1,7 +1,7 @@
 # Corrects past games in the released ESPN basketball plays, shots, team boxes and player boxes: the 27 games of the
-# `games` plan (nine seasons), or the technical free throws of the `free_throws` plan (75 seasons, one league a day).
-# Code and checks: data-raw/espn_play_fixes/. By hand only, and a dry run unless `dry_run` is unticked. A table that is
-# corrected already is left alone.
+# `games` plan (nine seasons), or the free throws at a technical foul's clock of the `free_throws` plan (75 seasons,
+# one league a day). Code and checks: data-raw/espn_play_fixes/. By hand only, and a dry run unless `dry_run` is
+# unticked. A table that is corrected already is left alone.
 name: ESPN play fixes
 
 on:
@@ -17,7 +17,7 @@ on:
         options: [games, free_throws]
         default: games
       league:
-        description: "One league, or all of the plan's"
+        description: "One league, or all of the plan's (free_throws takes one league a run)"
         type: choice
         options: [all, nba, wnba, mbb, wbb]
         default: all
@@ -141,6 +141,7 @@ jobs:
     permissions:
       contents: write
     strategy:
+      fail-fast: false
       matrix:
         league: ${{ fromJSON(needs.plan.outputs.leagues) }}
     steps:
@@ -152,6 +153,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           LEAGUE: ${{ matrix.league }}
+          PLAN: ${{ inputs.plan }}
         run: |
           uv run --no-project --python 3.13 --with-requirements data-raw/ncaa_swapped_scores/requirements.txt \
-            python data-raw/espn_play_fixes/fix_plays.py "$LEAGUE" --stamp
+            python data-raw/espn_play_fixes/fix_plays.py "$LEAGUE" --plan "$PLAN" --stamp
