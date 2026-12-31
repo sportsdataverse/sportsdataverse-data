@@ -1,8 +1,10 @@
-"""Correct 27 games in the released ESPN basketball plays, shots, team boxes and player boxes.
+"""Correct past games in the released ESPN basketball plays, shots, team boxes and player boxes.
 
-sportsdataverse-py reads these games correctly since #2081. `cells.parquet` lists every value that changes: where it is,
-what the release holds and what that code gives. This script writes those values into the released files and changes
-nothing else. It stops when a file holds neither the old values nor the new ones.
+sportsdataverse-py reads these games correctly since #2081. There are two plans: `games` (27 games, the default) and
+`free_throws` (the other games whose technical free throws, made or missed, counted as second-chance plays). A plan's parquet file
+lists every value that changes: where it is, what the release holds and what that code gives. This script writes those
+values into the released files and changes nothing else. It stops when a file holds neither the old values nor the new
+ones.
 
 One season at a time, all its tables. `--build` downloads the files, corrects them and checks them. `--publish` uploads
 them, each only while the release still holds the file it was built from.
@@ -11,6 +13,7 @@ them, each only while the release still holds the file it was built from.
     python fix_plays.py mbb 2013 --build corrected      # uploads nothing
     python fix_plays.py mbb 2013 --publish corrected
     python fix_plays.py mbb --stamp                     # after the last season: refresh the releases' timestamps
+    python fix_plays.py nba 2005 --plan free_throws --build corrected
 """
 
 import argparse
@@ -31,8 +34,9 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "ncaa_swapped_scores"))
 sys.path.insert(0, str(Path(__file__).parents[1] / "espn_spread_sign"))
 from fix_scores import REPO, download, released_digests, sha256, wait_for_requests
 from fix_sign import write_csv
-from games import GAMES, LEAGUES, TABLES, loader_of, tag_of
-from review import PLAN_SHA256, READY, inspect_table, plan
+import review
+from games import LEAGUES, PLANS, TABLES, loader_of, seasons, tag_of
+from review import READY, inspect_table, plan
 
 #: parquet last: the daily build compares its own parquet with the released one to decide whether to upload.
 EXTENSIONS = ("csv", "csv.gz", "rds", "parquet")
@@ -201,7 +205,8 @@ def build(league: str, season: int, out: Path) -> None:
                 flush=True,
             )
             files |= done
-    (out / SOURCES).write_text(json.dumps({"league": league, "season": season, "plan": PLAN_SHA256, "files": files}))
+    built = {"league": league, "season": season, "plan": review.PLAN_SHA256, "files": files}
+    (out / SOURCES).write_text(json.dumps(built))
 
 
 def unique_keys(pairs: list[tuple]) -> dict:
@@ -240,7 +245,7 @@ def publish(league: str, season: int, folder: Path, resume: bool = False) -> Non
     if not (folder / SOURCES).is_file():
         sys.exit(f"no {SOURCES} in {folder}: build the season again")
     built = json.loads((folder / SOURCES).read_text(), object_pairs_hook=unique_keys)
-    if (built.get("league"), built.get("season"), built.get("plan")) != (league, season, PLAN_SHA256):
+    if (built.get("league"), built.get("season"), built.get("plan")) != (league, season, review.PLAN_SHA256):
         sys.exit("season or patch differs: build the season again")
     pending = folder / PENDING
     manifest = sha256(folder / SOURCES)
@@ -304,6 +309,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("league", choices=LEAGUES)
     parser.add_argument("season", type=int, nargs="?")
+    parser.add_argument("--plan", choices=PLANS, default="games", help="which corrections (default: %(default)s)")
     parser.add_argument("--local", type=Path, help="audit producer files under TABLE/parquet/ against GitHub digests")
     parser.add_argument("--resume", action="store_true", help="allow a changed asset missing after interrupted upload")
     action = parser.add_mutually_exclusive_group(required=True)
@@ -318,7 +324,8 @@ def main() -> None:
         parser.error("--resume requires --publish")
     if args.stamp and args.season is not None:
         parser.error("--stamp is league-wide")
-    if args.season is not None and (args.league, args.season) not in GAMES:
+    review.use(args.plan)
+    if args.season is not None and (args.league, args.season) not in seasons(args.plan):
         sys.exit(f"{args.league} {args.season} has no game to correct")
     if args.audit:
         audit(args.league, args.season, args.local)

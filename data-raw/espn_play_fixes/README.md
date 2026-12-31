@@ -1,7 +1,8 @@
-# Two faults in 27 ESPN basketball games
+# Two faults in past ESPN basketball games
 
 [sportsdataverse-py #2081](https://github.com/sportsdataverse/sportsdataverse-py/pull/2081) reads these games
-correctly. The released files were built before it. `games.py` lists the games.
+correctly. The released files were built before it. There are two plans, chosen with `--plan`: `games` (the default, 27 games that
+`games.py` lists, published in December 2026) and `free_throws` ([below](#the-other-technical-free-throws)).
 
 - **Wrong team, 14 games** (men 2006, 2012 and 2013, women 2013, WNBA 2003). ESPN logged a player, or a whole club, under
   a team that isn't in the game. Those plays counted for neither club. Now each goes to the club it belongs to, and
@@ -29,6 +30,35 @@ after, as JSON. Both sides are builds of the same saved ESPN pages, by sportsdat
 - **rds:** every column in the released file must be what the parquet gives. Changed columns are replaced, and every other
   byte stays.
 
+## The other technical free throws
+
+The `free_throws` plan corrects the second fault everywhere else: 786 free throws, 627 made and 159 missed, in 549 games
+of 77 seasons (NBA and WNBA from 2002, college from 2008). A team that has just scored keeps the ball only through the
+other side's technical, so its free throws there aren't second-chance plays. Its values are in `free_throws.parquet`, its
+row counts in `free_throw_rows.json`.
+
+The 335 NBA and WNBA plays are typed as technical free throws. ESPN types every college free throw alike, so there the
+package takes each one at a technical foul's clock (`_after_basket` in `nba_second_chance.py`). A personal foul's free throw
+at that clock goes with it: about 15 of the 451 college plays look like the scorer's own and-one, such as Tyaunna
+Marshall's in women's game 323640059. They stay in, so these files hold what a new build would.
+
+- **plays:** `is_second_chance_play` turns false on those free throws, and `sc_play_pts` turns 0 on the made ones. Nothing
+  else changes.
+- **boxes:** the second-chance attempts, points, percentages and points per possession (`sc_*`, `opp_sc_*`) follow, by the same rule.
+
+The value before is the released one. Built again with sportsdataverse-py 83f1bcbc, the second-chance columns of these boxes
+came out as released, value for value; the value after is the same build with the rule of d105cc57.
+
+Three things are left out:
+
+- **WNBA 2002 team boxes.** The release starts in 2003, so games 220807005 and 220713016 get only plays and player boxes.
+- **Seasons in progress.** Women's college 2027 is right already. The NBA's daily job runs older code, so it would undo a
+  correction of 2027.
+- **Three-pointers worth 2.** 24 plays of four NBA games (2002, 2022, 2023) hold 2 in `sc_play_pts`. That is another fault.
+
+Publish one league a day; the workflow refuses `all` for this plan. A league can use up GitHub's 1,000 requests an hour (the
+NBA has 225 files, about five requests each). The job then waits for the next hour, so a long pause is normal.
+
 ## Check the release before scheduling work
 
 Run the following in this directory, with the dependencies in
@@ -38,7 +68,13 @@ Run the following in this directory, with the dependencies in
 python fix_plays.py mbb --audit > mbb.jsonl
 python fix_plays.py wbb --audit > wbb.jsonl
 python fix_plays.py wnba --audit > wnba.jsonl
+for league in nba wnba mbb wbb; do
+  python fix_plays.py "$league" --plan free_throws --audit > "$league-free-throws.jsonl"
+done
 ```
+
+The first three check the default plan, `games`, which has no NBA season. The loop checks `free_throws`. Audit the plan
+you are about to run.
 
 This reads the public asset list and the parquet files. It never builds, uploads, or stamps a release.
 To check just one season from a producer checkout, use for example
@@ -60,24 +96,27 @@ A passing parquet audit still requires the full CSV and RDS comparisons before p
 Older possessions and second-chance counts can differ even when the teams and play IDs match. In that case
 wait for a compatible upstream release (83f1bcbc or later), then repeat the audit. Never substitute the current
 values into the before column or infer points for a truncated game. Each table must match one complete side.
-If the source actually changed, review both builds, the plan checksum in `review.py`, and the affected game
-counts in `rows.json` together. The counts come from the corresponding SHA-verified release parquets.
+If the source actually changed, review both builds, the plan checksum in `games.py`, and the affected game
+counts in the plan's row file (`rows.json` or `free_throw_rows.json`) together. The counts come from the corresponding SHA-verified release parquets.
 Shots can have repeated free throws at the same clock, so their row positions and identity cells matter.
 
 ## Operator checks
 
-Run [the manual workflow](../../.github/workflows/espn-play-fixes.yml) only when ready. It defaults to a dry run.
-Each season requires a fresh output folder. Nothing uploads until all nine seasons have been built and checked.
+Run [the manual workflow](../../.github/workflows/espn-play-fixes.yml) only when ready. It takes the plan and one league or
+all, and defaults to a dry run of `games`.
+Each season requires a fresh output folder. Nothing uploads until every season of the run has been built and checked.
 The plan records the parquet, CSV (plain or gzip) and RDS digests even for already-correct tables. Before the
 first upload of a season, every file must still match its recorded source or result. If one moved, stop and
 repeat the checks. Release updates are separate operations, so keep competing publishers idle throughout.
 
 Corrected files and replaced parquets are kept for 90 days. If an upload breaks off between deletion and
-replacement, re-run the failed publish job with its original artifact. Only a retry (`--resume` from the CLI)
+replacement, use **Re-run failed jobs** on the same run, so the publish job gets its original artifact. Don't use **Re-run
+all jobs** or start a new run: those build again from half-replaced files and stop. Only a retry (`--resume` from the CLI)
 may restore a missing changed file, and only if the failed job recorded that exact file and manifest digest
 in `pending-upload.json`. A missing marker, an unrelated deletion or a missing unchanged companion blocks recovery.
 Files already at their checked result are skipped on retry.
 
 Run `python -m unittest test_fix_plays` for offline checks. `team_boxes.json` contains column projections,
 types and source SHA-256s for the released MBB 2013, WBB 2009 and WNBA 2003 team boxes, plus release digests
-for the WNBA retry tests. The tests use the two builds in `cells.parquet` and never contact GitHub.
+for the WNBA retry tests, and the released NBA 2005 boxes for `free_throws`. The tests use the values in `cells.parquet`
+and `free_throws.parquet`, and never contact GitHub.

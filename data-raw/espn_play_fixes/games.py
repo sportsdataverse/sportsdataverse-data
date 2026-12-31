@@ -1,5 +1,9 @@
 """The games to correct and the releases their files are on. See README.md."""
 
+import json
+import sys
+from pathlib import Path
+
 #: 14 games with plays logged under a team that isn't in the game
 WRONG_TEAM = {
     ("wnba", 2003): [230628004],
@@ -17,8 +21,24 @@ TECHNICAL = {
 }
 GAMES = WRONG_TEAM | TECHNICAL
 
+#: plan -> (its values, its row counts, the sha256 of its values). `games` is the 27 games above. `free_throws` is every
+#: other game with a technical foul's free throws among the second-chance points.
+PLANS = {
+    "games": (
+        "cells.parquet",
+        "rows.json",
+        "a971b6c3338292088deb05efdf38303f5a910b23bffc103e5b0162f30c77ee7d",
+    ),
+    "free_throws": (
+        "free_throws.parquet",
+        "free_throw_rows.json",
+        "9c3366a7efff6eb322d5e9179376cccfac52e48fe09f741ce0047370dc1f7b58",
+    ),
+}
+
 #: league -> (the start of its release tags, the R package that loads them)
 LEAGUES = {
+    "nba": ("espn_nba", "hoopR"),
     "wnba": ("espn_wnba", "wehoop"),
     "mbb": ("espn_mens_college_basketball", "hoopR"),
     "wbb": ("espn_womens_college_basketball", "wehoop"),
@@ -33,6 +53,13 @@ TABLES = {
 }
 
 
+def seasons(plan: str, league: str = "all") -> list[tuple[str, int]]:
+    """The seasons a plan corrects, from its row counts."""
+    keys = json.loads(Path(__file__).with_name(PLANS[plan][1]).read_text())
+    found = sorted({(k.split("/")[0], int(k.split("/")[1])) for k in keys})
+    return [s for s in found if league in ("all", s[0])]
+
+
 def tag_of(league: str, table: str) -> str:
     return f"{LEAGUES[league][0]}_{TABLES[table][0]}"
 
@@ -40,3 +67,13 @@ def tag_of(league: str, table: str) -> str:
 def loader_of(league: str, table: str) -> str:
     """What the release's package_function file names, as published."""
     return f"{LEAGUES[league][1]}::load_{league}_{table}()"
+
+
+if __name__ == "__main__":  # the workflow's plan step: PLAN LEAGUE
+    if sys.argv[1:] == ["free_throws", "all"]:
+        sys.exit("free_throws takes one league a run: a league can take about 1,000 GitHub requests, an hour's limit")
+    found = seasons(*sys.argv[1:])
+    if not found:
+        sys.exit("this plan has no season of that league")
+    print("runs=" + json.dumps([{"league": a, "season": b} for a, b in found]))
+    print("leagues=" + json.dumps(sorted({a for a, _ in found})))
