@@ -81,6 +81,7 @@ jobs:
             ${{ env.LEAGUE }}/possessions
             ${{ env.LEAGUE }}/team_rosters
             ${{ env.LEAGUE }}/name_changes
+            ${{ env.LEAGUE }}/player_box
       - uses: astral-sh/setup-uv@v8.1.0
       - run: uv sync --frozen
       - name: Build and gate
