@@ -226,6 +226,27 @@ def test_a_name_that_fits_two_men_fits_none(play, want):
     assert baseball_pitching.find(play, ["Tyler Wilson", "A.J. Wilson", "Danny Suarez"]) == want
 
 
+@pytest.mark.parametrize(
+    ("fielders", "text", "moved"),
+    [
+        # contests 1656324 and 1664964 (2019): the change is written while the changing team bats
+        (["Jose Fernandez", "Abdallah Salman"], "R. Hernandez to p for J. Moore.", {"away": 1}),
+        (["Chase Maddux", "Matthew Mitchell"], "MITCHELL, N. to p.", {"away": 2}),
+        # a tie goes to the team in the field
+        (["Chase Maddux", "Nate Mitchell"], "MITCHELL, N. to p.", {"home": 1}),
+    ],
+)
+def test_a_change_moves_the_team_whose_pitcher_it_names(fielders, text, moved):
+    listed = {"home": fielders, "away": ["Anthony Becerra", "Raul Hernandez", "Nikoh Mitchell"]}
+    half = {"contest_id": "1", "outs_on_play": 0, "play_type": "walk", "description": "walked"}
+    top, bottom = {**half, "batting": "away", "fielding": "home"}, {**half, "batting": "home", "fielding": "away"}
+    change = {**top, "play_type": "substitution", "description": text}
+    men = {("1", t): [{"name": n} for n in names] for t, names in listed.items()}
+    rows, unmatched = baseball_pitching.charge(pl.DataFrame([change, top, bottom]), men)
+    assert {(t, i) for _, t, i in rows} == {(t, moved.get(t, 0)) for t in listed}
+    assert not any(unmatched.values())
+
+
 def test_broken_pitching_lines_are_refused(tmp_path):
     lines = baseball_pitching.build(2021, GAMES)
     with pytest.raises(SystemExit, match="failed on: fewer than 15,000 lines$"):

@@ -137,9 +137,10 @@ def charge(plays: pl.DataFrame, listed: dict[tuple[str, str], list[dict]]) -> tu
                 m = other or CHANGE.match(text.strip())
                 new = m.group(1) if m else ""
                 hit = [(t, find(new, names.get((c, t), []))) for t in (fld, bat)]
-                hit = [(t, i) for t, i in hit if i is not None]
-                if hit:
-                    now[hit[0][0]] = hit[0][1]
+                hit = [(score(new, names[c, t][i]), t, i) for t, i in hit if i is not None]
+                if hit:  # now and then the change is written in the other half-inning; the fielding team wins a tie
+                    _, t, i = max(hit, key=lambda h: h[0])
+                    now[t] = i
                 else:  # the next man in the table who has not pitched
                     unmatched[c, fld] += 1
                     after = range(now[fld] + 1, len(names.get((c, fld), [])))

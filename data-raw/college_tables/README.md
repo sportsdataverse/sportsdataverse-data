@@ -24,8 +24,8 @@ The same script makes three corrections to releases that already exist:
 
 The NCAA's box pages for 2013 and 2015 to 2023 list the pitchers in order of appearance and nothing else. `baseball_pitching.py` starts with the first man, moves to the next at each pitching change in the play text, and charges every play to the man on the mound. A build stops unless
 
-- in 2014 and 2024 to 2026, which have official lines, outs, hits, walks and strikeouts are all exact on 98.9% of lines or more. The name rules were tuned on these seasons;
-- hits allowed equal the NCAA's own situational splits on 99.9% of lines or more in every published season. The splits were not used to write the rules. They come from the same plays, so they check who was pitching, not whether a play is missing.
+- in 2014 and 2024 to 2026, which have official lines, outs, hits, walks and strikeouts are all exact on 98.9% of compared lines or more, and at least 99.5% of the official lines have one to compare. The name rules were tuned on these seasons;
+- hits allowed equal the NCAA's own situational splits on 99.9% of compared lines or more in every published season, and at least 90% of lines have a split to compare. The splits were not used to write the rules. They come from the same plays, so they check who was pitching, not whether a play is missing.
 
 Runs are left out: charging one to the right pitcher needs the runners he inherited.
 
