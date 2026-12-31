@@ -68,8 +68,13 @@ Run the following in this directory, with the dependencies in
 python fix_plays.py mbb --audit > mbb.jsonl
 python fix_plays.py wbb --audit > wbb.jsonl
 python fix_plays.py wnba --audit > wnba.jsonl
-python fix_plays.py nba --plan free_throws --audit > nba.jsonl
+for league in nba wnba mbb wbb; do
+  python fix_plays.py "$league" --plan free_throws --audit > "$league-free-throws.jsonl"
+done
 ```
+
+The first three check the default plan, `games`, which has no NBA season. The loop checks `free_throws`. Audit the plan
+you are about to run.
 
 This reads the public asset list and the parquet files. It never builds, uploads, or stamps a release.
 To check just one season from a producer checkout, use for example
