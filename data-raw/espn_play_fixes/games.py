@@ -71,7 +71,7 @@ def loader_of(league: str, table: str) -> str:
 
 if __name__ == "__main__":  # the workflow's plan step: PLAN LEAGUE
     if sys.argv[1:] == ["free_throws", "all"]:
-        sys.exit("free_throws takes one league a run: all 77 seasons would pass the 1,000 GitHub requests of one hour")
+        sys.exit("free_throws takes one league a run: a league can take about 1,000 GitHub requests, an hour's limit")
     found = seasons(*sys.argv[1:])
     if not found:
         sys.exit("this plan has no season of that league")

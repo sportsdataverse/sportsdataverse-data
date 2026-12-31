@@ -177,6 +177,66 @@ class FreeThrows(unittest.TestCase):
                 both = both.drop_nulls("fall")
                 self.assertTrue((both["plays"] == both["fall"]).all())
 
+    def test_box_columns_agree_with_each_other_and_with_the_plays(self):
+        cells = pl.concat([review.plan(league) for league in LEAGUES])
+        value = {s: pl.col(s).str.json_decode(pl.Float64) for s in ("before", "after")}
+        row = ["league", "season", "game_id", "row"]
+        changed = cells.filter(pl.col("before") != pl.col("after"))
+
+        def wide(table):
+            part = changed.filter(pl.col("table") == table).with_columns(**value)
+            return part.pivot(on="column", index=row, values=["before", "after"])
+
+        team = wide("team_box")
+        taken = pl.col("before_sc_fta") - pl.col("after_sc_fta")
+        fall = {
+            c: (pl.col(f"before_{c}") - pl.col(f"after_{c}")).fill_null(0)
+            for c in ("sc_ftm", "sc_ft_pts", "sc_pts", "sc_pts_unattributed")
+        }
+        own = team.filter(pl.col("before_sc_fta").is_not_null())
+        self.assertTrue(own.select((taken > 0).all()).item())
+        self.assertTrue(own.select((fall["sc_ftm"] == fall["sc_ft_pts"]).all()).item())
+        # points no play accounts for move the other way
+        points = fall["sc_ft_pts"] + fall["sc_pts_unattributed"]
+        self.assertTrue(own.select((fall["sc_pts"] == points).all()).item())
+        for side in ("before", "after"):
+            rate = own.filter(pl.col(f"{side}_sc_ft_pct").is_not_null())
+            makes = pl.col(f"{side}_sc_ft_pct") * pl.col(f"{side}_sc_fta")
+            self.assertTrue(rate.select(((makes - makes.round()).abs() < 1e-9).all()).item())
+            known = rate.filter(pl.col(f"{side}_sc_ftm").is_not_null())
+            self.assertTrue(known.select(((makes - pl.col(f"{side}_sc_ftm")).abs() < 1e-9).all()).item())
+        # the possessions stay, so points per possession fall as the points do
+        scored = own.filter(pl.col("before_sc_ppp").is_not_null())
+        cross = pl.col("before_sc_ppp") * pl.col("after_sc_pts") - pl.col("after_sc_ppp") * pl.col("before_sc_pts")
+        self.assertTrue(scored.select((cross.abs() < 1e-9).all()).item())
+
+        # one side's opponent columns are the other side's own
+        sides = changed.filter(pl.col("table") == "team_box")
+        mine = sides.filter(pl.col("column").is_in(["sc_fta", "sc_ftm", "sc_ft_pts", "sc_pts", "sc_ppp"]))
+        theirs = sides.filter(pl.col("column").str.starts_with("opp_")).with_columns(
+            pl.col("column").str.strip_prefix("opp_"), row=1 - pl.col("row")
+        )
+        key = [*row, "column", "before", "after"]
+        self.assertEqual(set(mine.select(key).rows()), set(theirs.select(key).rows()))
+
+        # the shooters' own columns fall by the same free throws;
+        # in six games the release has no row for the shooter
+        unnamed = {220307027, 220309007, 280182099, 280212379, 303502635, 401183194}
+        game = ["league", "season", "game_id"]
+        plays = changed.filter(pl.col("table") == "pbp")
+        player = changed.filter(pl.col("table") == "player_box").with_columns(**value)
+        for column, flag in (
+            ("sc_fta", "is_second_chance_play"),
+            ("sc_ftm", "sc_play_pts"),
+            ("sc_ft_pts", "sc_play_pts"),
+            ("sc_pts", "sc_play_pts"),
+        ):
+            with self.subTest(column):
+                a = plays.filter(pl.col("column") == flag).group_by(game).agg(n=pl.len())
+                b = player.filter(pl.col("column") == column).group_by(game)
+                b = b.agg(n=(pl.col("before") - pl.col("after")).sum().cast(pl.UInt32))
+                self.assertLessEqual({r[2] for r in set(a.rows()) ^ set(b.rows())}, unnamed)
+
     def test_released_nba_box(self):
         released, cells = team_box("nba")
         self.assertTrue(oracle(released, cells, "before").equals(released))

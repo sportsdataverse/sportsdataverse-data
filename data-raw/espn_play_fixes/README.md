@@ -44,7 +44,7 @@ Marshall's in women's game 323640059. They stay in, so these files hold what a n
 
 - **plays:** `is_second_chance_play` turns false on those free throws, and `sc_play_pts` turns 0 on the made ones. Nothing
   else changes.
-- **boxes:** the second-chance attempts, points and percentages (`sc_*`, `opp_sc_*`) follow, by the same rule.
+- **boxes:** the second-chance attempts, points, percentages and points per possession (`sc_*`, `opp_sc_*`) follow, by the same rule.
 
 The value before is the released one. Built again with sportsdataverse-py 83f1bcbc, the second-chance columns of these boxes
 came out as released, value for value; the value after is the same build with the rule of d105cc57.
@@ -56,7 +56,8 @@ Three things are left out:
   correction of 2027.
 - **Three-pointers worth 2.** 24 plays of four NBA games (2002, 2022, 2023) hold 2 in `sc_play_pts`. That is another fault.
 
-Publish one league a day: the NBA plays alone are about 13 GB, and the workflow refuses `all` for this plan.
+Publish one league a day; the workflow refuses `all` for this plan. A league can use up GitHub's 1,000 requests an hour (the
+NBA has 225 files, about five requests each). The job then waits for the next hour, so a long pause is normal.
 
 ## Check the release before scheduling work
 
@@ -104,7 +105,8 @@ first upload of a season, every file must still match its recorded source or res
 repeat the checks. Release updates are separate operations, so keep competing publishers idle throughout.
 
 Corrected files and replaced parquets are kept for 90 days. If an upload breaks off between deletion and
-replacement, re-run the failed publish job with its original artifact. Only a retry (`--resume` from the CLI)
+replacement, use **Re-run failed jobs** on the same run, so the publish job gets its original artifact. Don't use **Re-run
+all jobs** or start a new run: those build again from half-replaced files and stop. Only a retry (`--resume` from the CLI)
 may restore a missing changed file, and only if the failed job recorded that exact file and manifest digest
 in `pending-upload.json`. A missing marker, an unrelated deletion or a missing unchanged companion blocks recovery.
 Files already at their checked result are skipped on retry.

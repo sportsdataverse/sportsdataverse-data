@@ -124,7 +124,8 @@ jobs:
             python data-raw/espn_play_fixes/fix_plays.py "$LEAGUE" "$SEASON" --plan "$PLAN" --publish corrected "${retry[@]}"
 
       - name: Save the exact file attempted before an interrupted replacement
-        if: failure() && hashFiles('corrected/pending-upload.json') != ''
+        # a job that reaches its time limit counts as cancelled, not failed
+        if: (failure() || cancelled()) && hashFiles('corrected/pending-upload.json') != ''
         uses: actions/upload-artifact@v7
         with:
           name: interrupted-${{ matrix.run.league }}-${{ matrix.run.season }}
