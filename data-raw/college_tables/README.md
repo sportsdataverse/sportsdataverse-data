@@ -1,6 +1,6 @@
 # College tables, and three corrections
 
-Builds, checks and publishes seven releases, once, by hand (`.github/workflows/college-tables.yml`):
+Builds, checks and publishes nine releases, once, by hand (`.github/workflows/college-tables.yml`):
 
 | Release | What it is | Built from |
 |---|---|---|
@@ -8,6 +8,7 @@ Builds, checks and publishes seven releases, once, by hand (`.github/workflows/c
 | `mbb_head_coaches`, `wbb_head_coaches` | head coaches by season | `head_coaches.csv.gz` |
 | `mbb_assistant_coaches`, `wbb_assistant_coaches` | assistant coaches by season | `assistant_coaches.csv.gz` |
 | `ncaa_baseball_player_pitching_from_pbp` | college baseball pitching lines added up from the plays, 2013 and 2015 to 2023 | the published `ncaa_baseball_pbp` and `ncaa_baseball_player_stats`, by `baseball_pitching.py` |
+| `ncaa_mbb_player_careers`, `ncaa_wbb_player_careers` | one id per player across seasons and schools | the published rosters, player aliases and player crosswalk, by `player_careers.py` with the newer `sportsdataverse` in `requirements_careers.txt` |
 
 The same script makes three corrections to releases that already exist:
 
@@ -37,6 +38,7 @@ Runs are left out: charging one to the right pitcher needs the runners he inheri
 
 ## To add a season
 
+- Player careers: raise `SEASONS` in `player_careers.py`. A rebuild can change a `career_id`, so say so wherever it is used.
 - Rates: raise `LAST` in `publish.py` once the season is over.
 - Coaches: raise `LAST` in `publish.py`, `head_coaches.py` and `assistants.py`, and `DUMP` in `assistants.py` to a dump made after the season. Wikipedia keeps about six months of dumps.
 - `publish` refuses an existing release on purpose. Replacing one needs the owner's yes, a backup of the old files and a change here.

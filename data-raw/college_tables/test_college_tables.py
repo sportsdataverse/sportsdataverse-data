@@ -2,6 +2,7 @@
 
 import assistants
 import baseball_pitching
+import player_careers
 import polars as pl
 import publish
 import pytest
@@ -266,3 +267,45 @@ def test_the_splits_description_is_corrected_once():
     assert publish.splits_body(new) == new
     with pytest.raises(SystemExit, match="has changed"):
         publish.splits_body("rewritten by hand")
+
+
+def careers(league: str) -> pl.DataFrame:
+    """190 real careers as ``link_player_careers`` returns them."""
+    path = publish.HERE / "fixtures" / "player_careers" / f"{league}.csv.gz"
+    ids = dict.fromkeys(("player_id", "person_id", "espn_athlete_id"), pl.String)
+    return player_careers.table(pl.read_csv(path, schema_overrides=ids))
+
+
+@pytest.mark.parametrize("league", publish.LEAGUES)
+def test_careers_pass_and_broken_ones_do_not(league):
+    table = careers(league)
+    publish.check_careers(table, league, least=400)
+    assert "---" not in table["class"].to_list()
+    first = pl.int_range(pl.len()) == 0
+    once = table.unique("career_id", keep="first", maintain_order=True)
+    twice = pl.concat([once, once.with_columns(player_id="1" + pl.col("player_id"))])
+    for what, broken in {
+        "fewer than 85,000 rows": None,
+        "a player listed twice": pl.concat([table, table.head(1)]),
+        "a missing value": table.with_columns(team=pl.when(first).then(None).otherwise("team")),
+        "the seasons": table.filter(pl.col("season") < 2027),
+        "an id that is not the league letter": table.with_columns(career_id="x" + pl.col("career_id")),
+        "fewer than half of the careers with a second season": twice,
+        "a career at two schools in one season": table.with_columns(season=pl.col("season").min().over("career_id")),
+    }.items():
+        with pytest.raises(SystemExit, match=what):
+            publish.check_careers(*((table, league) if broken is None else (broken, league, 400)))
+
+
+def test_careers_go_to_their_own_releases(tmp_path, monkeypatch):
+    monkeypatch.setattr(player_careers, "build", careers)
+    monkeypatch.setattr(publish.check_careers, "__defaults__", (400,))
+    hub = FakeGitHub()
+    monkeypatch.setattr(publish, "_invoke_gh", hub)
+    publish.TABLES["player_careers"](tmp_path)
+    publish.publish_tables("player_careers", tmp_path)
+    assert [(r["tag_name"], r["draft"]) for r in hub.releases] == [
+        ("ncaa_mbb_player_careers", False),
+        ("ncaa_wbb_player_careers", False),
+    ]
+    assert len([name for name in hub.uploads if "careers" in name]) == 6
