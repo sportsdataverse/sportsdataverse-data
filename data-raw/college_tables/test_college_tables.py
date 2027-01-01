@@ -282,12 +282,15 @@ def test_careers_pass_and_broken_ones_do_not(league):
     publish.check_careers(table, league, least=400)
     assert "---" not in table["class"].to_list()
     first = pl.int_range(pl.len()) == 0
+    once = table.unique("career_id", keep="first", maintain_order=True)
+    twice = pl.concat([once, once.with_columns(player_id="1" + pl.col("player_id"))])
     for what, broken in {
         "fewer than 85,000 rows": None,
         "a player listed twice": pl.concat([table, table.head(1)]),
         "a missing value": table.with_columns(team=pl.when(first).then(None).otherwise("team")),
         "the seasons": table.filter(pl.col("season") < 2027),
         "an id that is not the league letter": table.with_columns(career_id="x" + pl.col("career_id")),
+        "fewer than half of the careers with a second season": twice,
         "a career at two schools in one season": table.with_columns(season=pl.col("season").min().over("career_id")),
     }.items():
         with pytest.raises(SystemExit, match=what):

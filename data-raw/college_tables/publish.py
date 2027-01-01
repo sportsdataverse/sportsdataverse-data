@@ -201,7 +201,7 @@ def check_careers(table: pl.DataFrame, league: str, least: int = 85_000) -> None
     span = table.group_by("career_id").agg(
         (pl.col("season").max() - pl.col("season").min() + 1).alias("years"),
         pl.col("season").min().alias("first"),
-        pl.len().alias("rows"),
+        pl.col("season").n_unique().alias("seasons"),
     )
     seasons = table.group_by("career_id", "season").agg(
         pl.col("team_id").n_unique().alias("schools"), pl.len().alias("rows")
@@ -227,7 +227,7 @@ def check_careers(table: pl.DataFrame, league: str, least: int = 85_000) -> None
             "more than 1 in 500 careers listed twice by a school": (
                 seasons.filter(pl.col("rows") > 1)["career_id"].n_unique() > span.height / 500
             ),
-            "fewer than half of the careers with a second season": (span["rows"] > 1).mean() < 0.5,
+            "fewer than half of the careers with a second season": (span["seasons"] > 1).mean() < 0.5,
         },
     )
 

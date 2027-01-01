@@ -1,6 +1,6 @@
 **NCAA men's basketball (stats.ncaa.org)**: one id per player across seasons and schools. stats.ncaa.org gives a player a new id every season; `career_id` stays the same, also after a transfer.
 
-**18 seasons** (2010 to 2027), about 97,800 rows and 36,300 players, in one file as `parquet`, `csv.gz` and `rds`. One row per player and season.
+**18 seasons** (2010 to 2027), about 97,800 rows and 36,300 players, in one file as `parquet`, `csv.gz` and `rds`. One row per season and roster `player_id`: one per player and season, except the 46 times below.
 
 > **Season key.** season = the ENDING year of the season (2025 = 2024-25). 2027 is a snapshot of the rosters at the turn of the year.
 
