@@ -1,5 +1,5 @@
 # Builds the college basketball adjusted rates, head coach and assistant coach releases, the college baseball pitching
-# lines and the corrected NHL impact settings file, and publishes them once, by hand only. Code, checks and release notes: data-raw/college_tables/.
+# lines, the college player careers and the corrected NHL impact settings file, and publishes them once, by hand only. Code, checks and release notes: data-raw/college_tables/.
 #
 # Two runs, so that what was looked at is what goes out:
 #   1. leave `publish_run` empty: the set is built, checked and kept with the run for 14 days. Nothing is uploaded.
@@ -15,7 +15,7 @@ on:
       set:
         description: "What to build or publish"
         type: choice
-        options: [adjusted_breakdowns, head_coaches, assistant_coaches, nhl_constants, nba_coaches_note, baseball_pitching, baseball_splits_note]
+        options: [adjusted_breakdowns, head_coaches, assistant_coaches, nhl_constants, nba_coaches_note, baseball_pitching, baseball_splits_note, player_careers]
       publish_run:
         description: "Id of the build run whose files to publish (empty: build only)"
         default: ''
@@ -25,9 +25,6 @@ on:
 permissions:
   contents: read
 
-env:
-  PYTHON: uv run --no-project --python 3.13 --with-requirements data-raw/college_tables/requirements.txt
-
 jobs:
   build:
     if: ${{ !inputs.publish_run }}
@@ -36,21 +33,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: ${{ fromJSON(inputs.set && format('["{0}"]', inputs.set) || '["adjusted_breakdowns","head_coaches","assistant_coaches","baseball_pitching"]') }}
+        set: ${{ fromJSON(inputs.set && format('["{0}"]', inputs.set) || '["adjusted_breakdowns","head_coaches","assistant_coaches","baseball_pitching","player_careers"]') }}
     name: build ${{ matrix.set }}
+    env:
+      # the careers need a newer sportsdataverse than the sets that were built before them
+      NEEDS: ${{ matrix.set == 'player_careers' && 'requirements_careers.txt' || 'requirements.txt' }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v8.1.0
       - name: Test
-        run: cd data-raw/college_tables && $PYTHON_HERE --with pytest pytest -q test_college_tables.py
-        env:
-          PYTHON_HERE: uv run --no-project --python 3.13 --with-requirements requirements.txt
+        run: cd data-raw/college_tables && uv run --no-project --python 3.13 --with-requirements "$NEEDS" --with pytest pytest -q test_college_tables.py
       - name: Build and check
         env:
           SET: ${{ matrix.set }}
-        run: $PYTHON python data-raw/college_tables/publish.py build "$SET" --out built
+        run: uv run --no-project --python 3.13 --with-requirements "data-raw/college_tables/$NEEDS" python data-raw/college_tables/publish.py build "$SET" --out built
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.set }}
@@ -67,6 +65,9 @@ jobs:
       actions: read
     concurrency:
       group: college-tables-publish
+    env:
+      # the careers need a newer sportsdataverse than the sets that were built before them
+      NEEDS: ${{ inputs.set == 'player_careers' && 'requirements_careers.txt' || 'requirements.txt' }}
     steps:
       - name: Check that the run is a finished build of this workflow on main
         env:
@@ -92,4 +93,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SET: ${{ inputs.set }}
-        run: $PYTHON python data-raw/college_tables/publish.py publish "$SET" --built built
+        run: uv run --no-project --python 3.13 --with-requirements "data-raw/college_tables/$NEEDS" python data-raw/college_tables/publish.py publish "$SET" --built built

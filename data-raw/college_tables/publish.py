@@ -9,6 +9,7 @@ adjusted_breakdowns  opponent-adjusted team rates, one file per season, from the
 head_coaches         head coaches by season, from head_coaches.csv.gz
 assistant_coaches    assistant coaches by season, from assistant_coaches.csv.gz (Wikipedia, CC BY-SA 4.0)
 baseball_pitching    college baseball pitching lines added up from the plays, for the seasons without official ones
+player_careers       one id per college basketball player across seasons and schools, by player_careers.py
 nhl_constants        nhl_player_impact_constants.json on nhl_xg_models, from sportsdataverse-py
 nba_coaches_note     no file: adds the credit for the corrected 1999-2000 NBA coaches to that release's description
 baseball_splits_note no file: corrects the seasons and file counts in ncaa_baseball_situational_stats' description
@@ -32,6 +33,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import baseball_pitching
+import player_careers
 import polars as pl
 import pyreadr
 from sportsdataverse._rds import write_rds
@@ -193,6 +195,43 @@ def check_pitching(table: pl.DataFrame, season: int) -> None:
     )
 
 
+def check_careers(table: pl.DataFrame, league: str, least: int = 85_000) -> None:
+    """Raise unless every roster row is there once and every career could be one person's."""
+    known = table.select("season", "career_id", "player_id", "player", "team_id", "team", "ncaa_org_id", "games")
+    span = table.group_by("career_id").agg(
+        (pl.col("season").max() - pl.col("season").min() + 1).alias("years"),
+        pl.col("season").min().alias("first"),
+        pl.len().alias("rows"),
+    )
+    seasons = table.group_by("career_id", "season").agg(
+        pl.col("team_id").n_unique().alias("schools"), pl.len().alias("rows")
+    )
+    fail(
+        f"ncaa_{league}_player_careers",
+        {
+            "the columns": tuple(table.columns) != player_careers.COLUMNS,
+            "the seasons": table["season"].unique().sort().to_list() != list(player_careers.SEASONS),
+            f"fewer than {least:,} rows": table.height < least,
+            "a missing value": known.null_count().sum_horizontal()[0] > 0,
+            "a player listed twice": table.select("season", "player_id").is_duplicated().any(),
+            "an ESPN id that is not a number": not table["espn_athlete_id"].drop_nulls().str.contains(r"^\d+$").all(),
+            "an id that is not the league letter and a player id of its first season": not table.join(
+                span, on="career_id"
+            )
+            .filter(pl.col("season") == pl.col("first"))
+            .group_by("career_id")
+            .agg((pl.col("career_id").first() == league[0] + pl.col("player_id")).any().alias("ok"))["ok"]
+            .all(),
+            "more than 1 in 1,000 careers over more than 8 years": (span["years"] > 8).mean() > 0.001,
+            "a career at two schools in one season": seasons["schools"].max() > 1,
+            "more than 1 in 500 careers listed twice by a school": (
+                seasons.filter(pl.col("rows") > 1)["career_id"].n_unique() > span.height / 500
+            ),
+            "fewer than half of the careers with a second season": (span["rows"] > 1).mean() < 0.5,
+        },
+    )
+
+
 def write(table: pl.DataFrame, stem: Path, kind: str, extra: dict[str, str] | None = None, csv: str = "csv") -> None:
     """The table as csv (or csv.gz), parquet and rds; ``season`` is an R integer in all three."""
     table = table.with_columns(pl.col("season").cast(pl.Int32))
@@ -257,6 +296,16 @@ def build_pitching(out: Path) -> None:
             write(table, folder / f"{PITCHING_TAG}_{season}", kind, csv="csv.gz")
 
 
+def build_careers(out: Path) -> None:
+    for league in LEAGUES:
+        table = player_careers.build(league)
+        check_careers(table, league)
+        tag = f"ncaa_{league}_player_careers"
+        (out / tag).mkdir(parents=True)
+        write(table, out / tag / tag, f"{NAMES[league]}: one id per player across seasons and schools", csv="csv.gz")
+        print(tag, table.height, "rows", table["career_id"].n_unique(), "careers", flush=True)
+
+
 WIKIPEDIA = {"source": "Wikipedia, https://en.wikipedia.org/", "license": "CC BY-SA 4.0"}
 MIXED = {"source": "stats.ncaa.org, ESPN and Wikipedia, https://en.wikipedia.org/", "license": "CC BY-SA 4.0"}
 TABLES: dict[str, Callable[[Path], None]] = {
@@ -264,6 +313,7 @@ TABLES: dict[str, Callable[[Path], None]] = {
     "head_coaches": build_coaches("head_coaches", check_head_coaches, MIXED),
     "assistant_coaches": build_coaches("assistant_coaches", check_assistants, WIKIPEDIA),
     "baseball_pitching": build_pitching,
+    "player_careers": build_careers,
 }
 
 
@@ -287,6 +337,8 @@ def recheck(kind: str, league: str, folder: Path) -> list[Path]:
             check_head_coaches(table, league)
         elif kind == "baseball_pitching":
             check_pitching(table, int(path.stem[-4:]))
+        elif kind == "player_careers":
+            check_careers(table, league)
         else:
             check_assistants(table, league)
         same_rows(table, path)
@@ -322,7 +374,10 @@ def compare(tag: str, held: dict[str, str], files: dict[str, str]) -> None:
 def publish_tables(kind: str, built: Path) -> None:
     """Fill a draft of each release and make it public once it holds every file. A stopped run goes on where it was."""
     releases = f"repos/{DEFAULT_REPO}/releases"
-    folders = {PITCHING_TAG: ""} if kind == "baseball_pitching" else {f"{league}_{kind}": league for league in LEAGUES}
+    before = "ncaa_" if kind == "player_careers" else ""
+    folders = {f"{before}{league}_{kind}": league for league in LEAGUES}
+    if kind == "baseball_pitching":
+        folders = {PITCHING_TAG: ""}
     ready = {tag: recheck(kind, league, built / tag) for tag, league in folders.items()}
     # one league may be out already when the run before this one stopped at the other
     public = [tag for tag in ready if is_public(tag)]

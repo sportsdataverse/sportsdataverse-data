@@ -1,0 +1,4 @@
+polars==2.2.0
+pyarrow==27.0.0
+pyreadr==0.5.9
+sportsdataverse @ git+https://github.com/sportsdataverse/sportsdataverse-py@6b63c50a968c3a28aaeed0b8565ea93fe5311818
