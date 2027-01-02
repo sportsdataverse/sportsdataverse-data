@@ -15,6 +15,7 @@ Street addresses, zip codes and ESPN's written scouting reports are left out. So
 from __future__ import annotations
 
 import gzip
+import http.client
 import json
 import os
 import re
@@ -68,7 +69,7 @@ def get(url: str) -> dict:
         try:
             with urllib.request.urlopen(request, timeout=30) as answer:
                 return json.load(answer)
-        except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError):
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError, json.JSONDecodeError):
             if attempt == 4:
                 raise
             time.sleep(2**attempt)
