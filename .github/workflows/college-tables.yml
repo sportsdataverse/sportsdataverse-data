@@ -1,6 +1,5 @@
 # Builds the college basketball adjusted rates, head coach and assistant coach releases, the college baseball pitching
-# lines, the college player careers, the college basketball recruits and the corrected NHL impact settings file, and publishes them once, by hand only.
-# Code, checks and release notes: data-raw/college_tables/.
+# lines, the college player careers and the corrected NHL impact settings file, and publishes them once, by hand only. Code, checks and release notes: data-raw/college_tables/.
 #
 # Two runs, so that what was looked at is what goes out:
 #   1. leave `publish_run` empty: the set is built, checked and kept with the run for 14 days. Nothing is uploaded.
@@ -16,11 +15,10 @@ on:
       set:
         description: "What to build or publish"
         type: choice
-        options: [adjusted_breakdowns, head_coaches, assistant_coaches, nhl_constants, nba_coaches_note, baseball_pitching, baseball_splits_note, player_careers, recruits]
+        options: [adjusted_breakdowns, head_coaches, assistant_coaches, nhl_constants, nba_coaches_note, baseball_pitching, baseball_splits_note, player_careers]
       publish_run:
         description: "Id of the build run whose files to publish (empty: build only)"
         default: ''
-  # the recruits are not built on a pull request: that is 42,300 requests to ESPN
   pull_request:
     paths: ['data-raw/college_tables/**', '.github/workflows/college-tables.yml']
 
