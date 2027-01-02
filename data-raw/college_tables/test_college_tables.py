@@ -1,15 +1,11 @@
 """Run from this folder: ``pytest test_college_tables.py``. The infoboxes are cut from real articles."""
 
-import gzip
-import json
-
 import assistants
 import baseball_pitching
 import player_careers
 import polars as pl
 import publish
 import pytest
-import recruits
 
 # The 2018-19 Fordham men
 FORDHAM = """{{short description|American college basketball season}}
@@ -313,78 +309,3 @@ def test_careers_go_to_their_own_releases(tmp_path, monkeypatch):
         ("ncaa_wbb_player_careers", False),
     ]
     assert len([name for name in hub.uploads if "careers" in name]) == 6
-
-
-# ESPN's records of January 1, 2027, without addresses and scouting text: two whole classes and seven players.
-RECRUITS = publish.HERE / "fixtures" / "recruits"
-
-
-@pytest.fixture
-def one_class(monkeypatch):
-    monkeypatch.setenv("RECRUITS_RAW", str(RECRUITS))
-    monkeypatch.setattr(recruits, "SEASONS", {league: range(2022, 2023) for league in publish.LEAGUES})
-
-
-def test_ungraded_players_have_no_grade_and_no_rank():
-    with gzip.open(RECRUITS / "odd.jsonl.gz", "rt") as lines:
-        table = recruits.table([json.loads(line) for line in lines], "mbb")
-    got = {r["player"]: r for r in table.iter_rows(named=True)}
-    # ESPN numbers Abdul-Bassit 3rd with its "not graded" 40, and the junior college player Dauda 1st beside Wiggins
-    assert (got["Jalil Abdul-Bassit"]["grade"], got["Jalil Abdul-Bassit"]["junior_college"]) == (None, True)
-    assert (got["Ismaila Dauda"]["grade"], got["Ismaila Dauda"]["junior_college"]) == (67, True)
-    assert table["rank"].null_count() == table.height  # seven players are no ranked class
-    # five schools are marked as signed at once
-    assert (got["Damen Bell-Holter"]["status"], got["Damen Bell-Holter"]["team_id"]) == ("Signed", None)
-    assert got["Jabari Parker"]["team_id"] == "150"
-    # the ids of the men's classes before 2014 match nobody in the box scores
-    assert table["espn_athlete_id"].null_count() == table.height
-
-
-def test_a_shared_rank_stays_with_the_better_grade(one_class):
-    records = recruits.read("mbb", 2022)
-    first = next(r for r in records if {"name": "rank", "value": 1.0} in r["attributes"] and r["grade"] > 90)
-    last = next(r for r in records if 41 < r["grade"] < 70)
-    last["attributes"] = [*last["attributes"], {"name": "rank", "value": 1.0}]
-    top = recruits.table(records, "mbb").filter(pl.col("rank") == 1)
-    assert top["recruit_id"].to_list() == [first["athlete"]["id"]]
-
-
-@pytest.mark.parametrize("league", publish.LEAGUES)
-def test_recruits_pass_and_broken_ones_do_not(league, one_class):
-    table = recruits.build(league)
-    publish.check_recruits(table, league)
-    first = pl.int_range(pl.len()) == 0
-    for what, broken in {
-        "a recruit listed twice": pl.concat([table, table.head(1)]),
-        "a missing name": table.with_columns(player=pl.when(first).then(None).otherwise("player")),
-        "the classes": table.with_columns(season=pl.lit(2021, pl.Int32)),
-        "a class of fewer than 100 players": table.head(99),
-        "a grade outside 41 to 100": table.with_columns(
-            grade=pl.when(first).then(40).otherwise("grade").cast(pl.Int32)
-        ),
-        "a rank without a grade": table.with_columns(grade=pl.when(first).then(None).otherwise("grade")),
-        "a class without its top 100": table.filter(pl.col("rank") > 10),
-        "two players ranked first": table.with_columns(
-            rank=pl.when(pl.col("rank") == 2).then(1).otherwise("rank").cast(pl.Int32)
-        ),
-        "fewer than 90% of the top 100 with a school": table.with_columns(team_id=pl.lit(None, pl.String)),
-        "the columns": table.with_columns(zip_code=pl.lit("1")),
-    }.items():
-        with pytest.raises(SystemExit, match=what):
-            publish.check_recruits(broken, league)
-
-
-def test_a_class_with_a_record_missing_stops_the_capture(monkeypatch):
-    pages = {1: {"pageCount": 1, "count": 2, "items": [{"$ref": "a"}]}}
-    monkeypatch.setattr(recruits, "get", lambda url: pages[1] if "page=1" in url else {})
-    with pytest.raises(SystemExit, match="1 records, ESPN counts 2"):
-        recruits.capture("mbb", 2026)
-
-
-def test_recruits_go_to_their_own_releases(tmp_path, monkeypatch, one_class):
-    hub = FakeGitHub()
-    monkeypatch.setattr(publish, "_invoke_gh", hub)
-    publish.TABLES["recruits"](tmp_path)
-    publish.publish_tables("recruits", tmp_path)
-    assert [(r["tag_name"], r["draft"]) for r in hub.releases] == [("mbb_recruits", False), ("wbb_recruits", False)]
-    assert len([name for name in hub.uploads if "recruits" in name]) == 6

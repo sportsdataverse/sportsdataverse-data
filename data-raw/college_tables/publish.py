@@ -10,7 +10,6 @@ head_coaches         head coaches by season, from head_coaches.csv.gz
 assistant_coaches    assistant coaches by season, from assistant_coaches.csv.gz (Wikipedia, CC BY-SA 4.0)
 baseball_pitching    college baseball pitching lines added up from the plays, for the seasons without official ones
 player_careers       one id per college basketball player across seasons and schools, by player_careers.py
-recruits             college basketball recruiting classes, read from ESPN by recruits.py
 nhl_constants        nhl_player_impact_constants.json on nhl_xg_models, from sportsdataverse-py
 nba_coaches_note     no file: adds the credit for the corrected 1999-2000 NBA coaches to that release's description
 baseball_splits_note no file: corrects the seasons and file counts in ncaa_baseball_situational_stats' description
@@ -37,7 +36,6 @@ import baseball_pitching
 import player_careers
 import polars as pl
 import pyreadr
-import recruits
 from sportsdataverse._rds import write_rds
 from sportsdataverse.release import (
     DEFAULT_REPO,
@@ -234,41 +232,6 @@ def check_careers(table: pl.DataFrame, league: str, least: int = 85_000) -> None
     )
 
 
-def check_recruits(table: pl.DataFrame, league: str) -> None:
-    """Raise unless every class is there and holds no number ESPN uses for "nobody graded this player"."""
-    classes = recruits.SEASONS[league]
-    linked = pl.col("espn_athlete_id").is_not_null()
-    # the women's classes from 2023 on have grades and no ranks
-    ranked = [s for s in classes if league == "mbb" or s <= 2022]
-    top = table.filter(pl.col("rank") <= 100)
-    per_class = table.group_by("season").agg(pl.len(), pl.col("grade").count().alias("graded"))
-    fail(
-        f"{league}_recruits",
-        {
-            "the columns": dict(table.schema) != recruits.SCHEMA,
-            "the classes": table["season"].unique().sort().to_list() != list(classes),
-            "a recruit listed twice": table["recruit_id"].is_duplicated().any(),
-            "a missing name": table["player"].null_count() > 0,
-            "a class of fewer than 100 players": per_class["len"].min() < 100,
-            "a class with fewer than 100 graded players": per_class["graded"].min() < 100,
-            "a grade outside 41 to 100": not table["grade"].drop_nulls().is_between(41, 100).all(),
-            "a rank without a grade": table.filter(
-                pl.any_horizontal(pl.col(*recruits.RANKS.values()).is_not_null()) & pl.col("grade").is_null()
-            ).height
-            > 0,
-            "a class without its top 100": sorted(top["season"].unique()) != ranked
-            or top.group_by("season").len()["len"].min() < 95,
-            "two players ranked first": top.filter(pl.col("rank") == 1)["season"].is_duplicated().any(),
-            "fewer than 90% of the top 100 with a school": top["team_id"].is_not_null().mean() < 0.9,
-            "an ESPN id that is not a number": not table["espn_athlete_id"].drop_nulls().str.contains(r"^\d+$").all(),
-            "an ESPN id from before they fit the box scores": table.filter(
-                linked & (pl.col("season") < recruits.LINKED[league])
-            ).height
-            > 0,
-        },
-    )
-
-
 def write(table: pl.DataFrame, stem: Path, kind: str, extra: dict[str, str] | None = None, csv: str = "csv") -> None:
     """The table as csv (or csv.gz), parquet and rds; ``season`` is an R integer in all three."""
     table = table.with_columns(pl.col("season").cast(pl.Int32))
@@ -343,16 +306,6 @@ def build_careers(out: Path) -> None:
         print(tag, table.height, "rows", table["career_id"].n_unique(), "careers", flush=True)
 
 
-def build_recruits(out: Path) -> None:
-    for league in LEAGUES:
-        table = recruits.build(league)
-        check_recruits(table, league)
-        tag = f"{league}_recruits"
-        (out / tag).mkdir(parents=True)
-        write(table, out / tag / tag, f"{NAMES[league]}: recruiting classes as ESPN lists them", csv="csv.gz")
-        print(tag, table.height, "recruits", table["grade"].count(), "graded", flush=True)
-
-
 WIKIPEDIA = {"source": "Wikipedia, https://en.wikipedia.org/", "license": "CC BY-SA 4.0"}
 MIXED = {"source": "stats.ncaa.org, ESPN and Wikipedia, https://en.wikipedia.org/", "license": "CC BY-SA 4.0"}
 TABLES: dict[str, Callable[[Path], None]] = {
@@ -361,7 +314,6 @@ TABLES: dict[str, Callable[[Path], None]] = {
     "assistant_coaches": build_coaches("assistant_coaches", check_assistants, WIKIPEDIA),
     "baseball_pitching": build_pitching,
     "player_careers": build_careers,
-    "recruits": build_recruits,
 }
 
 
@@ -387,8 +339,6 @@ def recheck(kind: str, league: str, folder: Path) -> list[Path]:
             check_pitching(table, int(path.stem[-4:]))
         elif kind == "player_careers":
             check_careers(table, league)
-        elif kind == "recruits":
-            check_recruits(table, league)
         else:
             check_assistants(table, league)
         same_rows(table, path)
