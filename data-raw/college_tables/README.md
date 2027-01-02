@@ -1,6 +1,6 @@
 # College tables, and three corrections
 
-Builds, checks and publishes nine releases, once, by hand (`.github/workflows/college-tables.yml`):
+Builds, checks and publishes eleven releases, once, by hand (`.github/workflows/college-tables.yml`):
 
 | Release | What it is | Built from |
 |---|---|---|
@@ -9,6 +9,7 @@ Builds, checks and publishes nine releases, once, by hand (`.github/workflows/co
 | `mbb_assistant_coaches`, `wbb_assistant_coaches` | assistant coaches by season | `assistant_coaches.csv.gz` |
 | `ncaa_baseball_player_pitching_from_pbp` | college baseball pitching lines added up from the plays, 2013 and 2015 to 2023 | the published `ncaa_baseball_pbp` and `ncaa_baseball_player_stats`, by `baseball_pitching.py` |
 | `ncaa_mbb_player_careers`, `ncaa_wbb_player_careers` | one id per player across seasons and schools | the published rosters, player aliases and player crosswalk, by `player_careers.py` with the newer `sportsdataverse` in `requirements_careers.txt` |
+| `mbb_recruits`, `wbb_recruits` | recruiting classes as ESPN lists them, men 2007 to 2026 and women 2008 to 2026 | ESPN's recruit records, one request per player, by `recruits.py` |
 
 The same script makes three corrections to releases that already exist:
 
@@ -20,6 +21,12 @@ The same script makes three corrections to releases that already exist:
 
 1. Run the workflow with `publish_run` empty. It builds and checks one set and keeps the files for 14 days. Nothing is uploaded.
 2. Look at the files, then run it again with that run's id as `publish_run`. It checks the files again, uploads them to a draft, compares every file with the hash GitHub reports, and only then makes the release public. A run that stopped halfway can be run again. A release that is already public is refused.
+
+## The recruits
+
+A build asks ESPN for about 42,300 records, ten at a time, which takes about 12 minutes, so pull requests only run the tests. `RECRUITS_RAW=<folder>` builds from saved records (`mbb_2026.jsonl.gz`, one record per line) instead.
+
+ESPN's own fields can't be used as they are: a grade of 40 means nobody graded the player, and those players have ranks. `recruits.py` says what is emptied. Classes still in high school, street addresses and ESPN's scouting text are left out on purpose.
 
 ## The pitching lines
 
@@ -39,6 +46,7 @@ Runs are left out: charging one to the right pitcher needs the runners he inheri
 ## To add a season
 
 - Player careers: raise `SEASONS` in `player_careers.py`. A rebuild can change a `career_id`, so say so wherever it is used.
+- Recruits: raise the ends of `SEASONS` in `recruits.py` once the class is in college.
 - Rates: raise `LAST` in `publish.py` once the season is over.
 - Coaches: raise `LAST` in `publish.py`, `head_coaches.py` and `assistants.py`, and `DUMP` in `assistants.py` to a dump made after the season. Wikipedia keeps about six months of dumps.
 - `publish` refuses an existing release on purpose. Replacing one needs the owner's yes, a backup of the old files and a change here.
